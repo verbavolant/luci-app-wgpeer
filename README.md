@@ -8,6 +8,9 @@ le regole firewall e i client con QR code in pochi clic.
 - QR code generato nel browser con `luci-lib-uqr`, nessuna dipendenza da `qrencode`
 - Menu: **VPN → WireGuard Road Warrior** (pagine *Server* e *Clients*)
 
+📖 **Guida completa: [docs/HOWTO.md](docs/HOWTO.md)** – compilazione, installazione,
+setup, client e import sui dispositivi, sicurezza, API ubus, risoluzione dei problemi.
+
 ## Installazione
 
 Il pacchetto è indipendente dall'architettura (`PKGARCH:=all`).
@@ -96,10 +99,10 @@ VPN → WireGuard Road Warrior → Clients
 | `wgpeer` | `main` | endpoint, tunnel full/split, DNS, keepalive, `keep_configs` |
 | file | `/etc/wireguard/clients/<nome>.conf` | solo se "Keep client configurations" è attivo, permessi 600 |
 
-Le modifiche vengono applicate con `uci commit` + `ubus call network reload`
+Le modifiche al server vengono applicate con `uci commit` + `ubus call network reload`
 e `/etc/init.d/firewall reload` (niente riavvio completo della rete).
-Aggiungere o rimuovere un client riconfigura l'interfaccia WireGuard: i client
-collegati si riconnettono da soli al successivo handshake.
+Aggiungere o rimuovere un client aggiorna UCI e applica il peer all'interfaccia
+attiva con `wg set`, senza riavviarla: gli altri client restano collegati.
 
 ## Sicurezza
 
@@ -152,7 +155,7 @@ ubus call luci.wgpeer add_peer '{"iface":"wg0","name":"phone_marco"}'
 ## Test
 
 `tests/test-ubus.sh` gira sul router e verifica: setup (anche idempotenza), sezioni
-firewall e ruleset `fw4 print`, due client con IP `.2` e `.3`, assenza di chiavi private
+firewall e ruleset `fw4 print`, due client con IP `.2` e `.3` attivi in `wg show`, assenza di chiavi private
 dei client in `uci show network` e in tutto `/etc/config`, permessi 600 dei `.conf`,
 validazione dei nomi, rimozione e riuso dell'IP, teardown completo.
 
