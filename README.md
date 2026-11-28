@@ -8,8 +8,9 @@ le regole firewall e i client con QR code in pochi clic.
 - QR code generato nel browser con `luci-lib-uqr`, nessuna dipendenza da `qrencode`
 - Menu: **VPN → WireGuard Road Warrior** (pagine *Server* e *Clients*)
 
-📖 **Guida completa: [docs/HOWTO.md](docs/HOWTO.md)** – compilazione, installazione,
-setup, client e import sui dispositivi, sicurezza, API ubus, risoluzione dei problemi.
+📖 **Guida completa / Full guide:** 🇬🇧 [English](docs/HOWTO.md) · 🇮🇹 [Italiano](docs/HOWTO.it.md)
+– compilazione, installazione, setup, client e import sui dispositivi, sicurezza,
+API ubus, risoluzione dei problemi.
 
 ## Installazione
 

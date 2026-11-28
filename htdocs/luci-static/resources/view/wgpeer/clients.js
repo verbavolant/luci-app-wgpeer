@@ -44,6 +44,7 @@ function check(res) {
 
 function copyText(text) {
 	/* navigator.clipboard is only available in secure contexts (https) */
+	/* IT: navigator.clipboard è disponibile solo in contesti sicuri (https) */
 	if (navigator.clipboard && window.isSecureContext)
 		return navigator.clipboard.writeText(text);
 

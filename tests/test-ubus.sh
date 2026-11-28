@@ -1,11 +1,16 @@
 #!/bin/sh
 # End-to-end test of the luci.wgpeer ubus object. Runs ON the router.
+# IT: test end-to-end dell'oggetto ubus luci.wgpeer. Gira SUL router.
 #
 #   sh test-ubus.sh [iface] [port] [subnet_prefix]
 #
 # Defaults: wg0 51820 10.66.66   (use e.g. "wgtest 51899 10.99.99" on a
 # router that already has a WireGuard server, the test removes everything
 # it created at the end).
+#
+# IT: default wg0 51820 10.66.66 (usa ad es. "wgtest 51899 10.99.99" su un
+# router che ha già un server WireGuard; alla fine il test rimuove tutto
+# quello che ha creato).
 
 IFACE="${1:-wg0}"
 PORT="${2:-51820}"
@@ -35,6 +40,7 @@ if [ -n "$managed" ] && uci -q get "network.$managed" >/dev/null; then
 fi
 
 # the app settings are restored at the end
+# IT: le impostazioni dell'app vengono ripristinate alla fine
 SETTINGS_BACKUP=/tmp/wgpeer-test-settings.$$
 cp /etc/config/wgpeer "$SETTINGS_BACKUP" 2>/dev/null || : > "$SETTINGS_BACKUP"
 
@@ -72,6 +78,7 @@ PRIV2="$(jget "$r2" @.conf | sed -n 's/^PrivateKey = //p')"
 [ -n "$PRIV1" ] && [ -n "$PRIV2" ] && ok "conf contains a client private key" || ko "no PrivateKey in conf"
 
 # The only private_key allowed in network is the server one.
+# IT: l'unica private_key ammessa in network è quella del server.
 bad="$(uci show network | grep '\.private_key=' | grep -v "^network\.$IFACE\.private_key=" | grep "wgpeer_")"
 [ -z "$bad" ] && ok "no client private_key in uci show network" || ko "client private key in UCI: $bad"
 if grep -rqF -e "$PRIV1" -e "$PRIV2" /etc/config/ 2>/dev/null; then
@@ -82,6 +89,7 @@ fi
 [ -n "$(uci -q get "network.wgpeer_$C1.public_key")" ] && [ -n "$(uci -q get "network.wgpeer_$C1.preshared_key")" ] && ok "UCI has public_key and preshared_key" || ko "missing public material in UCI"
 
 # the peers must be active in the running interface, not only in UCI
+# IT: i peer devono essere attivi nell'interfaccia, non solo in UCI
 PUB1="$(uci -q get "network.wgpeer_$C1.public_key")"
 PUB2="$(uci -q get "network.wgpeer_$C2.public_key")"
 wg show "$IFACE" allowed-ips | grep -q "^$PUB1	$NET.2/32" && ok "$C1 active in wg show with $NET.2/32" || ko "$C1 not in wg show $IFACE"
@@ -89,12 +97,13 @@ wg show "$IFACE" allowed-ips | grep -q "^$PUB2	$NET.3/32" && ok "$C2 active in w
 wg show "$IFACE" preshared-keys | grep "^$PUB1" | grep -qv "(none)" && ok "$C1 has a preshared key in the kernel" || ko "$C1 has no preshared key in the kernel"
 
 # keep_configs=1 -> stored with mode 600
+# IT: keep_configs=1 -> salvato con permessi 600
 f="/etc/wireguard/clients/$C1.conf"
 [ -f "$f" ] && [ "$(ls -l "$f" | cut -c1-10)" = "-rw-------" ] && ok "$f stored with mode 600" || ko "$f missing or wrong mode"
 r="$(call get_config "{\"iface\":\"$IFACE\",\"name\":\"$C1\"}")"
 [ -n "$(jget "$r" @.conf)" ] && ok "get_config returns the stored conf" || ko "get_config: $r"
 
-# validation
+# validation / IT: validazione
 r="$(call add_peer "{\"iface\":\"$IFACE\",\"name\":\"$C1\"}")"
 [ "$(jget "$r" @.error)" = EEXIST ] && ok "duplicate name rejected" || ko "duplicate: $r"
 r="$(call add_peer "{\"iface\":\"$IFACE\",\"name\":\"bad;name\"}")"

@@ -2,11 +2,18 @@
 # Boots OpenWrt 25.12 x86_64 in QEMU, installs luci-app-wgpeer and runs
 # tests/test-ubus.sh inside the VM. Runs on a Linux host.
 #
+# IT: avvia OpenWrt 25.12 x86_64 in QEMU, installa luci-app-wgpeer ed esegue
+# tests/test-ubus.sh dentro la VM. Gira su un host Linux.
+#
 #   tests/qemu-run.sh path/to/luci-app-wgpeer-*.apk
 #
 # Requirements: qemu-system-x86_64, wget, gunzip, ssh.
 # The VM LAN (eth0, 192.168.1.1) is reachable on 127.0.0.1:2222 (ssh),
 # the WAN (eth1) gets Internet access through QEMU user networking.
+#
+# IT: requisiti: qemu-system-x86_64, wget, gunzip, ssh.
+# La LAN della VM (eth0, 192.168.1.1) è raggiungibile su 127.0.0.1:2222 (ssh),
+# la WAN (eth1) esce su Internet tramite la rete "user" di QEMU.
 
 set -e
 
@@ -22,10 +29,12 @@ SSH="ssh -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o 
 mkdir -p "$WORK"
 if [ ! -f "$WORK/$IMG" ]; then
 	wget -O "$WORK/$IMG.gz" "$URL"
-	gunzip -f "$WORK/$IMG.gz" || [ -f "$WORK/$IMG" ]   # gunzip warns about trailing garbage
+	# gunzip warns about trailing garbage / IT: gunzip avvisa di dati in coda all'immagine
+	gunzip -f "$WORK/$IMG.gz" || [ -f "$WORK/$IMG" ]
 fi
 
 # fresh copy of the disk for every run
+# IT: copia pulita del disco a ogni esecuzione
 cp "$WORK/$IMG" "$WORK/run.img"
 
 ACCEL=""

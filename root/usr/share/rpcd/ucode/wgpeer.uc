@@ -2,12 +2,19 @@
 // Licensed to the public under the Apache License 2.0.
 //
 // luci.wgpeer - WireGuard road-warrior configurator backend.
+// IT: luci.wgpeer - backend del configuratore WireGuard road-warrior.
 //
 // Security rules followed throughout this file:
 //  - client private keys are never written to /etc/config/network;
 //  - every user supplied value is validated before use;
 //  - external commands are only run with fixed or validated arguments,
 //    private keys are passed to `wg pubkey` through stdin, never argv.
+//
+// IT: Regole di sicurezza seguite in tutto il file:
+//  - le chiavi private dei client non vengono mai scritte in /etc/config/network;
+//  - ogni valore fornito dall'utente viene validato prima dell'uso;
+//  - i comandi esterni girano solo con argomenti fissi o validati,
+//    le chiavi private passano a `wg pubkey` via stdin, mai come argomento.
 
 'use strict';
 
@@ -87,6 +94,7 @@ function mask_to_prefix(s) {
 }
 
 // "a.b.c.d[/p]" -> { ip, prefix } (IPv4 only, null otherwise)
+// IT: "a.b.c.d[/p]" -> { ip, prefix } (solo IPv4, altrimenti null)
 function cidr_parse(s) {
 	const parts = split(s ?? '', '/');
 	const ip = ip4_parse(parts[0]);
@@ -139,6 +147,8 @@ function wg_genpsk() {
 
 // The private key is written to the stdin of `wg pubkey`, only the
 // (non secret) public key touches the filesystem, inside a mkdtemp dir.
+// IT: la chiave privata viene scritta sullo stdin di `wg pubkey`; solo la
+// chiave pubblica (non segreta) tocca il filesystem, in una dir mkdtemp.
 function wg_pubkey(priv) {
 	if (!match(priv ?? '', RE_KEY))
 		return null;
@@ -167,6 +177,9 @@ function wg_pubkey(priv) {
 // netifd does not notice changes of wireguard_<iface> sections on reload,
 // so peers are also applied to the running interface. The PSK is passed
 // through stdin. iface must be validated with RE_IFACE by the caller.
+// IT: netifd non rileva al reload le modifiche alle sezioni wireguard_<iface>,
+// quindi i peer vengono applicati anche all'interfaccia attiva. La PSK passa
+// via stdin. iface deve essere già validata con RE_IFACE dal chiamante.
 function wg_add_live(iface, pub, psk, ip) {
 	if (!match(pub ?? '', RE_KEY) || !match(psk ?? '', RE_KEY) || ip4_parse(ip) == null)
 		return false;
@@ -190,6 +203,8 @@ function wg_remove_live(iface, pub) {
 
 // Falls back to restarting the interface when the live update failed while
 // the interface is running.
+// IT: se l'aggiornamento a caldo è fallito con l'interfaccia attiva,
+// ripiega sul riavvio dell'interfaccia.
 function sync_iface(iface, live_ok) {
 	if (live_ok || !stat(`/sys/class/net/${iface}`))
 		return;
@@ -198,6 +213,7 @@ function sync_iface(iface, live_ok) {
 }
 
 // iface must be validated with RE_IFACE by the caller
+// IT: iface deve essere già validata con RE_IFACE dal chiamante
 function wg_dump(iface) {
 	const res = {};
 	const p = popen(`wg show ${iface} dump 2>/dev/null`, 'r');
@@ -281,6 +297,8 @@ function lan_info(uci) {
 
 // Returns the wireguard interface description, or null when iface is not a
 // wireguard interface.
+// IT: restituisce la descrizione dell'interfaccia wireguard, oppure null se
+// iface non è un'interfaccia wireguard.
 function iface_info(uci, iface) {
 	if (uci.get('network', iface) != 'interface' || uci.get('network', iface, 'proto') != 'wireguard')
 		return null;
@@ -479,6 +497,8 @@ function fw_state(uci, iface, port) {
 
 // Creates or updates the fixed named sections. Equivalent sections created
 // by hand (or by wg-peer.sh) are reused and never modified.
+// IT: crea o aggiorna le sezioni a nome fisso. Le sezioni equivalenti create
+// a mano (o da wg-peer.sh) vengono riusate e mai modificate.
 function fw_apply(uci, iface, port, old_port, fwd_lan, fwd_wan, warnings) {
 	const zn = zone_names(uci);
 	const z = zone_for(uci, iface);
@@ -603,6 +623,7 @@ function build_conf(o) {
 }
 
 // Validates the iface argument and returns { uci, info } or an error object.
+// IT: valida l'argomento iface e restituisce { uci, info } o un oggetto errore.
 function open_iface(iface) {
 	if (!match(iface ?? '', RE_IFACE))
 		return fail('EINVAL', 'Invalid interface name');
@@ -949,6 +970,7 @@ const methods = {
 				return fail('EIO', 'Unable to generate the keys');
 
 			// Only public material goes to UCI, the private key stays in memory.
+			// IT: in UCI va solo materiale pubblico, la chiave privata resta in memoria.
 			uci.set('network', section, `wireguard_${iface}`);
 			uci.set('network', section, 'description', name);
 			uci.set('network', section, 'public_key', pub);
