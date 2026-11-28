@@ -1,0 +1,2 @@
+config wgpeer 'main'
+	option keep_configs '0'

@@ -1,0 +1,31 @@
+{
+	"admin/vpn/wgpeer": {
+		"title": "WireGuard Road Warrior",
+		"order": 60,
+		"action": {
+			"type": "alias",
+			"path": "admin/vpn/wgpeer/server"
+		},
+		"depends": {
+			"acl": [ "luci-app-wgpeer" ]
+		}
+	},
+
+	"admin/vpn/wgpeer/server": {
+		"title": "Server",
+		"order": 10,
+		"action": {
+			"type": "view",
+			"path": "wgpeer/server"
+		}
+	},
+
+	"admin/vpn/wgpeer/clients": {
+		"title": "Clients",
+		"order": 20,
+		"action": {
+			"type": "view",
+			"path": "wgpeer/clients"
+		}
+	}
+}

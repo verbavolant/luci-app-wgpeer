@@ -1,0 +1,257 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Project-Id-Version: luci-app-wgpeer\n"
+"Language: it\n"
+"MIME-Version: 1.0\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+
+msgid "Client configuration: %s"
+msgstr "Configurazione client: %s"
+
+msgid "This configuration is shown only once: the private key of the client is not stored on the router. Save it now."
+msgstr "Questa configurazione viene mostrata una sola volta: la chiave privata del client non è salvata sul router. Salvala adesso."
+
+msgid "Download .conf"
+msgstr "Scarica .conf"
+
+msgid "Copied!"
+msgstr "Copiato!"
+
+msgid "Copy failed"
+msgstr "Copia non riuscita"
+
+msgid "Copy"
+msgstr "Copia"
+
+msgid "Close"
+msgstr "Chiudi"
+
+msgid "%s ago"
+msgstr "%s fa"
+
+msgid "never"
+msgstr "mai"
+
+msgid "Show again"
+msgstr "Mostra di nuovo"
+
+msgid "Remove"
+msgstr "Rimuovi"
+
+msgid "Created by hand or by another tool, manage it from Network → Interfaces"
+msgstr "Creato a mano o da un altro strumento, gestiscilo da Rete → Interfacce"
+
+msgid "manual"
+msgstr "manuale"
+
+msgid "No clients yet"
+msgstr "Nessun client"
+
+msgid "WireGuard Road Warrior – Clients"
+msgstr "WireGuard Road Warrior – Client"
+
+msgid "The WireGuard server is not set up yet."
+msgstr "Il server WireGuard non è ancora configurato."
+
+msgid "Go to the Server page"
+msgstr "Vai alla pagina Server"
+
+msgid "Name"
+msgstr "Nome"
+
+msgid "IP address"
+msgstr "Indirizzo IP"
+
+msgid "Latest handshake"
+msgstr "Ultimo handshake"
+
+msgid "Received / Sent"
+msgstr "Ricevuti / Inviati"
+
+msgid "client name, e.g. phone_marco"
+msgstr "nome del client, es. telefono_marco"
+
+msgid "Interface %s, endpoint %s, %s."
+msgstr "Interfaccia %s, endpoint %s, %s."
+
+msgid "client configurations are kept on the router"
+msgstr "le configurazioni dei client sono conservate sul router"
+
+msgid "client configurations are shown only once"
+msgstr "le configurazioni dei client sono mostrate una sola volta"
+
+msgid "New client"
+msgstr "Nuovo client"
+
+msgid "Create"
+msgstr "Crea"
+
+msgid "Letters, digits and _ only. The first free address of the VPN subnet is assigned automatically."
+msgstr "Solo lettere, cifre e _. Il primo indirizzo libero della subnet VPN viene assegnato automaticamente."
+
+msgid "Clients"
+msgstr "Client"
+
+msgid "Invalid name: use 1-32 characters among A-Z, a-z, 0-9 and _"
+msgstr "Nome non valido: usa da 1 a 32 caratteri tra A-Z, a-z, 0-9 e _"
+
+msgid "Unable to create the client: %s"
+msgstr "Impossibile creare il client: %s"
+
+msgid "Remove client"
+msgstr "Rimuovi client"
+
+msgid "Remove the client %s? It will no longer be able to connect."
+msgstr "Rimuovere il client %s? Non potrà più collegarsi."
+
+msgid "Cancel"
+msgstr "Annulla"
+
+msgid "Unable to remove the client: %s"
+msgstr "Impossibile rimuovere il client: %s"
+
+msgid "missing"
+msgstr "assente"
+
+msgid "present"
+msgstr "presente"
+
+msgid "present (not managed by this app)"
+msgstr "presente (non gestito da questa app)"
+
+msgid "Server status"
+msgstr "Stato del server"
+
+msgid "Interface"
+msgstr "Interfaccia"
+
+msgid "up"
+msgstr "attiva"
+
+msgid "down"
+msgstr "non attiva"
+
+msgid "Address"
+msgstr "Indirizzo"
+
+msgid "Listen port"
+msgstr "Porta di ascolto"
+
+msgid "Public key"
+msgstr "Chiave pubblica"
+
+msgid "Firewall zone"
+msgstr "Zona firewall"
+
+msgid "Forwarding to LAN"
+msgstr "Inoltro verso LAN"
+
+msgid "Forwarding to WAN"
+msgstr "Inoltro verso WAN"
+
+msgid "WAN rule for the port"
+msgstr "Regola WAN per la porta"
+
+msgid "Remove everything"
+msgstr "Rimuovi tutto"
+
+msgid "WireGuard Road Warrior – Server"
+msgstr "WireGuard Road Warrior – Server"
+
+msgid "The WireGuard server is set up. You can change the port, the public endpoint and the defaults used for new clients."
+msgstr "Il server WireGuard è configurato. Puoi modificare la porta, l'endpoint pubblico e i valori predefiniti per i nuovi client."
+
+msgid "One-time setup of a WireGuard server for remote clients: interface, keys and firewall are created for you."
+msgstr "Configurazione una tantum di un server WireGuard per client remoti: interfaccia, chiavi e firewall vengono creati automaticamente."
+
+msgid "Server"
+msgstr "Server"
+
+msgid "Interface name"
+msgstr "Nome interfaccia"
+
+msgid "Use 1-11 characters: letters, digits and _ (starting with a letter)"
+msgstr "Usa da 1 a 11 caratteri: lettere, cifre e _ (iniziando con una lettera)"
+
+msgid "UDP port"
+msgstr "Porta UDP"
+
+msgid "VPN subnet"
+msgstr "Subnet VPN"
+
+msgid "A /24 network; the router takes the .1 address."
+msgstr "Una rete /24; il router prende l'indirizzo .1."
+
+msgid "Expecting a /24 network, e.g. 10.66.66.0/24"
+msgstr "Serve una rete /24, es. 10.66.66.0/24"
+
+msgid "Public endpoint"
+msgstr "Endpoint pubblico"
+
+msgid "Host name or public IP address the clients connect to. Defaults to the Dynamic DNS host name."
+msgstr "Nome host o IP pubblico a cui si collegano i client. Il valore predefinito è il nome host del DNS dinamico."
+
+msgid "Firewall"
+msgstr "Firewall"
+
+msgid "Allow clients to reach the LAN"
+msgstr "Consenti ai client di raggiungere la LAN"
+
+msgid "Allow clients to reach the Internet"
+msgstr "Consenti ai client di raggiungere Internet"
+
+msgid "Client defaults"
+msgstr "Valori predefiniti dei client"
+
+msgid "Routing"
+msgstr "Instradamento"
+
+msgid "Full tunnel – all traffic through the VPN (0.0.0.0/0, ::/0)"
+msgstr "Full tunnel – tutto il traffico nella VPN (0.0.0.0/0, ::/0)"
+
+msgid "Split tunnel – only LAN and VPN subnets"
+msgstr "Split tunnel – solo subnet LAN e VPN"
+
+msgid "DNS servers"
+msgstr "Server DNS"
+
+msgid "Persistent keepalive"
+msgstr "Keepalive persistente"
+
+msgid "Seconds, 0 disables it."
+msgstr "Secondi, 0 lo disattiva."
+
+msgid "Keep client configurations on the router"
+msgstr "Conserva la configurazione dei client sul router"
+
+msgid "When enabled the client .conf files (including their private keys) are stored in /etc/wireguard/clients with mode 600 and can be shown again. When disabled each configuration is shown only once."
+msgstr "Se attivo, i file .conf dei client (comprese le chiavi private) vengono salvati in /etc/wireguard/clients con permessi 600 e possono essere mostrati di nuovo. Se disattivo, ogni configurazione viene mostrata una sola volta."
+
+msgid "The WireGuard server has been created."
+msgstr "Il server WireGuard è stato creato."
+
+msgid "The WireGuard server has been updated."
+msgstr "Il server WireGuard è stato aggiornato."
+
+msgid "Unable to save: %s"
+msgstr "Impossibile salvare: %s"
+
+msgid "This removes the interface %s, all its clients, the stored client configurations and the firewall sections created by this app. Clients will no longer be able to connect."
+msgstr "Verranno rimossi l'interfaccia %s, tutti i suoi client, le configurazioni salvate e le sezioni firewall create da questa app. I client non potranno più collegarsi."
+
+msgid "Removed %d clients and %d firewall sections."
+msgstr "Rimossi %d client e %d sezioni firewall."
+
+msgid "Left untouched because not created by this app: %s"
+msgstr "Lasciati intatti perché non creati da questa app: %s"
+
+msgid "Unable to remove: %s"
+msgstr "Impossibile rimuovere: %s"
+
+msgid "WireGuard Road Warrior"
+msgstr "WireGuard Road Warrior"
+
+msgid "Grant access to the WireGuard road-warrior configurator"
+msgstr "Accesso al configuratore WireGuard road-warrior"
