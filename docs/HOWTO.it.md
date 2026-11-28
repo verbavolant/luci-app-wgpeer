@@ -12,8 +12,8 @@ collegato dal telefono, fino alla risoluzione dei problemi.
 
 1. [Cos'è e cosa fa](#1-cosè-e-cosa-fa)
 2. [Requisiti](#2-requisiti)
-3. [Compilare il pacchetto](#3-compilare-il-pacchetto)
-4. [Installare sul router](#4-installare-sul-router)
+3. [Installare sul router](#3-installare-sul-router)
+4. [Compilare il pacchetto apk](#4-compilare-il-pacchetto-apk)
 5. [Prima configurazione del server](#5-prima-configurazione-del-server)
 6. [Adottare un server WireGuard già esistente](#6-adottare-un-server-wireguard-già-esistente)
 7. [Gestire i client](#7-gestire-i-client)
@@ -83,18 +83,98 @@ una sola volta dal router al browser nella risposta di `add_peer`.
   di lui. Se il provider usa **CGNAT** (nessun IP pubblico) un server road
   warrior non è raggiungibile: serve un IP pubblico o un VPS di appoggio.
 
-**Per compilare**
+**Per compilare un apk (facoltativo, vedi [§4](#4-compilare-il-pacchetto-apk))**
 
 - Una macchina Linux x86_64 (anche un container LXC o WSL2) con l'SDK OpenWrt 25.12.
 
 ---
 
-## 3. Compilare il pacchetto
+## 3. Installare sul router
+
+### 3.1 Installazione manuale (consigliata, senza compilare)
+
+L'app è fatta solo di file di testo (ucode, JavaScript, JSON), quindi si può
+copiare direttamente da un clone del repository: niente SDK e niente
+compilazione. È il modo più rapido per installarla. Da una
+macchina Linux/macOS o da Git Bash su Windows:
+
+```sh
+git clone https://github.com/verbavolant/luci-app-wgpeer.git
+cd luci-app-wgpeer
+R=root@192.168.1.1
+
+# dipendenze
+ssh $R 'apk update && apk add luci-proto-wireguard wireguard-tools kmod-wireguard rpcd-mod-ucode luci-lib-uqr'
+
+# backend, ACL, menu (etc/config/wgpeer è escluso per non sovrascrivere le
+# impostazioni esistenti; il backend lo crea se manca)
+tar -C root --owner=0 --group=0 -cf - usr | ssh $R 'tar -C / -xf -'
+# viste web
+tar -C htdocs --owner=0 --group=0 -cf - luci-static | ssh $R 'tar -C /www -xf -'
+
+ssh $R 'rm -f /tmp/luci-indexcache.*; rm -rf /tmp/luci-modulecache/; /etc/init.d/rpcd restart'
+
+# verifica
+ssh $R 'ubus -v list luci.wgpeer'
+```
+
+Poi rientra in LuCI: l'app è in **VPN → WireGuard Road Warrior**.
+
+Differenze rispetto all'apk:
+
+| | apk | copia manuale |
+|---|---|---|
+| dipendenze | risolte automaticamente | installate a mano (primo comando) |
+| traduzione italiana | pacchetto `luci-i18n-wgpeer-it` | non disponibile: il `.po` va compilato in `.lmo` con `po2lmo` (SDK); l'interfaccia resta in inglese |
+| aggiornamenti | `apk add` della nuova versione | ripetere la copia |
+| disinstallazione | `apk del` | rimuovere i file a mano (sotto) |
+| visibile in `apk info` | sì | no |
+
+Rimozione manuale:
+
+```sh
+rm -f /usr/share/rpcd/ucode/wgpeer.uc \
+      /usr/share/rpcd/acl.d/luci-app-wgpeer.json \
+      /usr/share/luci/menu.d/luci-app-wgpeer.json
+rm -rf /www/luci-static/resources/view/wgpeer
+rm -f /tmp/luci-indexcache.*; rm -rf /tmp/luci-modulecache/; /etc/init.d/rpcd restart
+```
+
+### 3.2 Installare un pacchetto apk
+
+Se hai compilato il pacchetto (vedi [§4](#4-compilare-il-pacchetto-apk)) o lo hai scaricato:
+
+```sh
+scp -O luci-app-wgpeer-*.apk luci-i18n-wgpeer-it-*.apk root@192.168.1.1:/tmp/
+ssh root@192.168.1.1
+
+apk update                                   # per risolvere le dipendenze
+apk add --allow-untrusted /tmp/luci-app-wgpeer-*.apk
+apk add --allow-untrusted /tmp/luci-i18n-wgpeer-it-*.apk   # italiano, opzionale
+```
+
+- `--allow-untrusted` è necessario perché il pacchetto non è firmato con la
+  chiave dei repository ufficiali.
+- `scp -O` usa il vecchio protocollo scp, compatibile con dropbear senza sftp-server.
+- Lo script di post-installazione svuota la cache di LuCI e ricarica rpcd.
+  Se il menu non compare, esci e rientra in LuCI oppure esegui
+  `/etc/init.d/rpcd restart` (chiude le sessioni LuCI aperte).
+
+Verifica:
+
+```sh
+ubus -v list luci.wgpeer
+ubus call luci.wgpeer defaults
+```
+
+---
+
+## 4. Compilare il pacchetto apk
 
 Il pacchetto non contiene codice compilato (`LUCI_PKGARCH:=all`): va bene l'SDK
 di **qualunque** target 25.12, l'`.apk` risultante si installa su qualsiasi router.
 
-### 3.1 Preparare la macchina di build (Debian 12 / Ubuntu 24.04)
+### 4.1 Preparare la macchina di build (Debian 12 / Ubuntu 24.04)
 
 ```sh
 apt update
@@ -106,7 +186,7 @@ apt install -y build-essential clang flex bison g++ gawk gcc-multilib g++-multil
 > In un container LXC su Proxmox bastano 2 core, 2 GB di RAM e 10 GB di disco.
 > Non compilare come root se puoi evitarlo; se lo fai, esporta `FORCE_UNSAFE_CONFIGURE=1`.
 
-### 3.2 Scaricare l'SDK
+### 4.2 Scaricare l'SDK
 
 ```sh
 VER=25.12.6
@@ -117,7 +197,7 @@ tar xf $SDK
 cd ${SDK%.tar.zst}
 ```
 
-### 3.3 Aggiungere il pacchetto al feed luci e compilare
+### 4.3 Aggiungere il pacchetto al feed luci e compilare
 
 ```sh
 ./scripts/feeds update base luci
@@ -145,81 +225,11 @@ find bin/ -name 'luci-*wgpeer*.apk'
 Il Makefile include `../../luci.mk`, per questo il pacchetto deve stare
 dentro `feeds/luci/applications/`: non funziona se copiato in `package/`.
 
-### 3.4 Ricompilare dopo una modifica
+### 4.4 Ricompilare dopo una modifica
 
 ```sh
 cd feeds/luci/applications/luci-app-wgpeer && git pull && cd -
 make package/luci-app-wgpeer/{clean,compile} V=s
-```
-
----
-
-## 4. Installare sul router
-
-```sh
-scp -O luci-app-wgpeer-*.apk luci-i18n-wgpeer-it-*.apk root@192.168.1.1:/tmp/
-ssh root@192.168.1.1
-
-apk update                                   # per risolvere le dipendenze
-apk add --allow-untrusted /tmp/luci-app-wgpeer-*.apk
-apk add --allow-untrusted /tmp/luci-i18n-wgpeer-it-*.apk   # italiano, opzionale
-```
-
-- `--allow-untrusted` è necessario perché il pacchetto non è firmato con la
-  chiave dei repository ufficiali.
-- `scp -O` usa il vecchio protocollo scp, compatibile con dropbear senza sftp-server.
-- Lo script di post-installazione svuota la cache di LuCI e ricarica rpcd.
-  Se il menu non compare, esci e rientra in LuCI oppure esegui
-  `/etc/init.d/rpcd restart` (chiude le sessioni LuCI aperte).
-
-Verifica:
-
-```sh
-ubus -v list luci.wgpeer
-ubus call luci.wgpeer defaults
-```
-
-### 4.1 Installare senza creare l'apk
-
-L'app è fatta solo di file di testo (ucode, JavaScript, JSON), quindi si può
-anche copiare direttamente da un clone del repository, senza SDK. Da una
-macchina Linux/macOS o da Git Bash su Windows:
-
-```sh
-git clone https://github.com/verbavolant/luci-app-wgpeer.git
-cd luci-app-wgpeer
-R=root@192.168.1.1
-
-# dipendenze
-ssh $R 'apk update && apk add luci-proto-wireguard wireguard-tools kmod-wireguard rpcd-mod-ucode luci-lib-uqr'
-
-# backend, ACL, menu (etc/config/wgpeer è escluso per non sovrascrivere le
-# impostazioni esistenti; il backend lo crea se manca)
-tar -C root --owner=0 --group=0 -cf - usr | ssh $R 'tar -C / -xf -'
-# viste web
-tar -C htdocs --owner=0 --group=0 -cf - luci-static | ssh $R 'tar -C /www -xf -'
-
-ssh $R 'rm -f /tmp/luci-indexcache.*; rm -rf /tmp/luci-modulecache/; /etc/init.d/rpcd restart'
-```
-
-Differenze rispetto all'apk:
-
-| | apk | copia manuale |
-|---|---|---|
-| dipendenze | risolte automaticamente | installate a mano (primo comando) |
-| traduzione italiana | pacchetto `luci-i18n-wgpeer-it` | non disponibile: il `.po` va compilato in `.lmo` con `po2lmo` (SDK); l'interfaccia resta in inglese |
-| aggiornamenti | `apk add` della nuova versione | ripetere la copia |
-| disinstallazione | `apk del` | rimuovere i file a mano (sotto) |
-| visibile in `apk info` | sì | no |
-
-Rimozione manuale:
-
-```sh
-rm -f /usr/share/rpcd/ucode/wgpeer.uc \
-      /usr/share/rpcd/acl.d/luci-app-wgpeer.json \
-      /usr/share/luci/menu.d/luci-app-wgpeer.json
-rm -rf /www/luci-static/resources/view/wgpeer
-rm -f /tmp/luci-indexcache.*; rm -rf /tmp/luci-modulecache/; /etc/init.d/rpcd restart
 ```
 
 ---

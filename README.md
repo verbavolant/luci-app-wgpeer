@@ -1,48 +1,77 @@
 # luci-app-wgpeer
 
-Configuratore WireGuard "road warrior" per LuCI (OpenWrt 25.12): crea il server,
-le regole firewall e i client con QR code in pochi clic.
+🇬🇧 **English** · 🇮🇹 [Italiano](README.it.md)
 
-- Frontend: viste JavaScript LuCI (`htdocs/luci-static/resources/view/wgpeer/`)
-- Backend: modulo rpcd in ucode (`/usr/share/rpcd/ucode/wgpeer.uc`), oggetto ubus `luci.wgpeer`
-- QR code generato nel browser con `luci-lib-uqr`, nessuna dipendenza da `qrencode`
-- Menu: **VPN → WireGuard Road Warrior** (pagine *Server* e *Clients*)
+WireGuard "road warrior" configurator for LuCI (OpenWrt 25.12): creates the
+server, the firewall rules and the clients with QR codes in a few clicks.
 
-📖 **Guida completa / Full guide:** 🇬🇧 [English](docs/HOWTO.md) · 🇮🇹 [Italiano](docs/HOWTO.it.md)
-– compilazione, installazione, setup, client e import sui dispositivi, sicurezza,
-API ubus, risoluzione dei problemi.
+- Frontend: LuCI JavaScript views (`htdocs/luci-static/resources/view/wgpeer/`)
+- Backend: rpcd ucode module (`/usr/share/rpcd/ucode/wgpeer.uc`), ubus object `luci.wgpeer`
+- QR code rendered in the browser with `luci-lib-uqr`, no dependency on `qrencode`
+- Menu: **VPN → WireGuard Road Warrior** (*Server* and *Clients* pages)
 
-## Installazione
+📖 **Full guide:** 🇬🇧 [English](docs/HOWTO.md) · 🇮🇹 [Italiano](docs/HOWTO.it.md)
+– installation, building, setup, clients and importing on devices, security,
+ubus API, troubleshooting.
 
-Il pacchetto è indipendente dall'architettura (`PKGARCH:=all`).
+## Installation
+
+### 1. Manual installation (recommended, no build needed)
+
+The app is made only of text files (ucode, JavaScript, JSON): copy them from a
+clone of the repository. From Linux/macOS or Git Bash on Windows:
 
 ```sh
-# sul router
-apk add --allow-untrusted ./luci-app-wgpeer-*.apk
-apk add --allow-untrusted ./luci-i18n-wgpeer-it-*.apk   # traduzione italiana (opzionale)
+git clone https://github.com/verbavolant/luci-app-wgpeer.git
+cd luci-app-wgpeer
+R=root@192.168.1.1
+
+ssh $R 'apk update && apk add luci-proto-wireguard wireguard-tools kmod-wireguard rpcd-mod-ucode luci-lib-uqr'
+tar -C root --owner=0 --group=0 -cf - usr | ssh $R 'tar -C / -xf -'
+tar -C htdocs --owner=0 --group=0 -cf - luci-static | ssh $R 'tar -C /www -xf -'
+ssh $R 'rm -f /tmp/luci-indexcache.*; rm -rf /tmp/luci-modulecache/; /etc/init.d/rpcd restart'
+ssh $R 'ubus -v list luci.wgpeer'
 ```
 
-`--allow-untrusted` serve solo per pacchetti compilati in proprio e non firmati
-con la chiave della propria build. Le dipendenze (`luci-base`, `luci-proto-wireguard`,
-`wireguard-tools`, `kmod-wireguard`, `rpcd-mod-ucode`, `luci-lib-uqr`) vengono
-installate da `apk` se mancano.
+Log back into LuCI and open **VPN → WireGuard Road Warrior**.
+With the manual copy the UI is in English only (the Italian translation needs
+the apk) and the files are not tracked by `apk`: see the
+[guide](docs/HOWTO.md#31-manual-installation-recommended-no-build-needed) for updating and removing them.
 
-### Compilazione con l'SDK 25.12
+### 2. apk package
+
+The package is architecture independent (`PKGARCH:=all`).
 
 ```sh
-# SDK di qualsiasi target 25.12 (il pacchetto è arch "all")
+# on the router
+apk add --allow-untrusted ./luci-app-wgpeer-*.apk
+apk add --allow-untrusted ./luci-i18n-wgpeer-it-*.apk   # Italian translation (optional)
+```
+
+`--allow-untrusted` is only needed for self-built packages not signed with the
+key of your build. The dependencies (`luci-base`, `luci-proto-wireguard`,
+`wireguard-tools`, `kmod-wireguard`, `rpcd-mod-ucode`, `luci-lib-uqr`) are
+installed by `apk` when missing.
+
+#### Building with the 25.12 SDK
+
+```sh
+# SDK of any 25.12 target (the package is arch "all")
 tar xf openwrt-sdk-25.12.*-x86-64_gcc-*_musl.Linux-x86_64.tar.zst
 cd openwrt-sdk-25.12.*
-./scripts/feeds update luci base
+./scripts/feeds update base luci
 ./scripts/feeds install luci-base
-cp -r /percorso/luci-app-wgpeer feeds/luci/applications/
+git clone https://github.com/verbavolant/luci-app-wgpeer.git feeds/luci/applications/luci-app-wgpeer
+./scripts/feeds update -i luci
 ./scripts/feeds install luci-app-wgpeer
 make defconfig
 make package/luci-app-wgpeer/compile V=s
 ls bin/packages/*/luci/luci-app-wgpeer-*.apk bin/packages/*/luci/luci-i18n-wgpeer-it-*.apk
 ```
 
-## Flusso d'uso
+Step by step instructions (build machine, SDK download): [guide §4](docs/HOWTO.md#4-building-the-apk-package).
+
+## Workflow
 
 ```
 VPN → WireGuard Road Warrior → Server
@@ -51,7 +80,7 @@ VPN → WireGuard Road Warrior → Server
 │   Interface name   [wg0          ]                           │
 │   UDP port         [51820        ]                           │
 │   VPN subnet       [10.66.66.0/24]  router = 10.66.66.1      │
-│   Public endpoint  [casa.example.org]  ← da /etc/config/ddns │
+│   Public endpoint  [home.example.org]  ← from /etc/config/ddns│
 │ Firewall                                                     │
 │   [x] Allow clients to reach the LAN                         │
 │   [x] Allow clients to reach the Internet                    │
@@ -65,16 +94,16 @@ VPN → WireGuard Road Warrior → Server
 
 VPN → WireGuard Road Warrior → Clients
 ┌──────────────────────────────────────────────────────────────┐
-│ New client   Name [phone_marco      ] [ Create ]             │
+│ New client   Name [phone_alice      ] [ Create ]             │
 │                                                              │
 │ Name         IP           Latest handshake  Received / Sent  │
-│ phone_marco  10.66.66.2   12s ago           1.20 MB / 340 KB │ [Remove]
+│ phone_alice  10.66.66.2   12s ago           1.20 MB / 340 KB │ [Remove]
 │ laptop       10.66.66.3   never             0 B / 0 B        │ [Show again] [Remove]
 │ macbook      10.66.66.9   3m 2s ago         …                │ manual
 └──────────────────────────────────────────────────────────────┘
           │ Create
           ▼
-┌─────────── Client configuration: phone_marco ────────────────┐
+┌─────────── Client configuration: phone_alice ────────────────┐
 │ ⚠ This configuration is shown only once …                    │
 │                 ██████████████                               │
 │                 ██  QR code ██                               │
@@ -88,88 +117,93 @@ VPN → WireGuard Road Warrior → Clients
 └──────────────────────────────────────────────────────────────┘
 ```
 
-## Cosa viene scritto nella configurazione
+## What is written to the configuration
 
-| Dove | Sezione | Contenuto |
+| Where | Section | Content |
 |---|---|---|
-| `network` | `<iface>` (`interface`, `proto wireguard`) | chiave privata del **server**, `listen_port`, `addresses <subnet>.1/24` |
-| `network` | `wgpeer_<nome>` (`wireguard_<iface>`) | `description`, `public_key`, `preshared_key`, `allowed_ips <ip>/32` |
-| `firewall` | `wg_zone` | zona `wg` (input ACCEPT, output ACCEPT, forward REJECT) |
-| `firewall` | `wg_to_lan`, `wg_to_wan` | forwarding dalla zona VPN a `lan` / `wan` |
-| `firewall` | `wg_allow` | regola `Allow-WireGuard` (WAN, UDP, porta) |
-| `wgpeer` | `main` | endpoint, tunnel full/split, DNS, keepalive, `keep_configs` |
-| file | `/etc/wireguard/clients/<nome>.conf` | solo se "Keep client configurations" è attivo, permessi 600 |
+| `network` | `<iface>` (`interface`, `proto wireguard`) | **server** private key, `listen_port`, `addresses <subnet>.1/24` |
+| `network` | `wgpeer_<name>` (`wireguard_<iface>`) | `description`, `public_key`, `preshared_key`, `allowed_ips <ip>/32` |
+| `firewall` | `wg_zone` | zone `wg` (input ACCEPT, output ACCEPT, forward REJECT) |
+| `firewall` | `wg_to_lan`, `wg_to_wan` | forwarding from the VPN zone to `lan` / `wan` |
+| `firewall` | `wg_allow` | rule `Allow-WireGuard` (WAN, UDP, port) |
+| `wgpeer` | `main` | endpoint, full/split tunnel, DNS, keepalive, `keep_configs` |
+| file | `/etc/wireguard/clients/<name>.conf` | only when "Keep client configurations" is on, mode 600 |
 
-Le modifiche al server vengono applicate con `uci commit` + `ubus call network reload`
-e `/etc/init.d/firewall reload` (niente riavvio completo della rete).
-Aggiungere o rimuovere un client aggiorna UCI e applica il peer all'interfaccia
-attiva con `wg set`, senza riavviarla: gli altri client restano collegati.
+Server changes are applied with `uci commit` + `ubus call network reload` and
+`/etc/init.d/firewall reload` (no full network restart).
+Adding or removing a client updates UCI and applies the peer to the running
+interface with `wg set`, without restarting it: the other clients stay connected.
 
-## Sicurezza
+## Security
 
-- La chiave privata del client **non viene mai scritta** in `/etc/config/network`:
-  resta in memoria nel backend e finisce solo nel `.conf` restituito al browser.
-- `wg pubkey` riceve la chiave privata su stdin, mai come argomento.
-- Tutti i parametri sono validati (nomi `[A-Za-z0-9_]`, interfaccia max 11 caratteri,
-  porta, subnet /24, host, IP DNS) prima di qualsiasi uso; i comandi esterni
-  (`wg genkey|genpsk|pubkey|show <iface> dump`, `/etc/init.d/firewall reload`)
-  hanno solo argomenti fissi o validati.
-- ACL minime: lettura di `network` e `firewall`, chiamate a `luci.wgpeer`.
-  `get_config` (che restituisce una chiave privata) richiede il permesso di scrittura.
+- The client private key is **never written** to `/etc/config/network`:
+  it stays in the backend memory and only ends up in the `.conf` returned to the browser.
+- Private key and PSK reach `wg pubkey` / `wg set` through stdin, never as arguments.
+- Every parameter is validated (names `[A-Za-z0-9_]`, interface max 11 characters,
+  port, /24 subnet, host, DNS IPs, keys) before any use; external commands
+  (`wg genkey|genpsk|pubkey|set|show <iface> dump`, `/etc/init.d/firewall reload`,
+  `ifup <iface>`) only get fixed or validated arguments.
+- Minimal ACL: read access to `network` and `firewall`, calls to `luci.wgpeer`.
+  `get_config` (which returns a private key) requires the write permission.
 
-## Compatibilità con peer creati a mano o con wg-peer.sh
+## Compatibility with peers created by hand or with wg-peer.sh
 
-- Se l'interfaccia esiste già (es. un `wg0` creato a mano) non viene ricreata:
-  la pagina Server la mostra come configurata e "Save & Apply" la **adotta**,
-  aggiornando solo porta, endpoint e default dei client. La chiave del server non cambia.
-- Le sezioni firewall equivalenti già presenti (una zona che contiene l'interfaccia,
-  forwarding `wg → lan/wan`, una regola WAN che accetta la porta UDP) vengono riusate
-  e **mai modificate**; le sezioni a nome fisso vengono create solo per ciò che manca.
-  Se si disattiva un forwarding che esiste in una sezione non gestita, viene mostrato un avviso.
-- I peer `wireguard_<iface>` non creati dall'app (anonimi o con altro nome) compaiono
-  nella tabella come *manual*, con handshake e traffico; i loro indirizzi vengono
-  considerati occupati quando si assegna il prossimo IP libero. Non vengono rimossi
-  singolarmente dall'app (si gestiscono da Rete → Interfacce), ma "Remove everything"
-  elimina tutti i peer dell'interfaccia.
+- If the interface already exists (e.g. a hand-made `wg0`) it is not recreated:
+  the Server page shows it as configured and "Save & Apply" **adopts** it,
+  only updating port, endpoint and client defaults. The server key does not change.
+- Equivalent firewall sections already present (a zone containing the interface,
+  `wg → lan/wan` forwardings, a WAN rule accepting the UDP port) are reused and
+  **never modified**; the fixed-name sections are created only for what is missing.
+  Disabling a forwarding that lives in an unmanaged section shows a warning.
+- `wireguard_<iface>` peers not created by the app (anonymous or named
+  differently) show up in the table as *manual*, with handshake and traffic;
+  their addresses count as taken when the next free IP is assigned. The app does
+  not remove them one by one (manage them from Network → Interfaces), but
+  "Remove everything" deletes every peer of the interface.
 
-## Metodi ubus
+## ubus methods
 
-| Metodo | Parametri | Risposta |
+| Method | Parameters | Response |
 |---|---|---|
-| `defaults` | — | valori proposti (iface, port, subnet, endpoint da ddns, lan_ip, dns, …) |
-| `status` | `iface?` | `configured`, `managed`, `up`, `port`, `address`, `public_key`, `peers`, `firewall{zone,to_lan,to_wan,allow}`, impostazioni |
+| `defaults` | — | suggested values (iface, port, subnet, endpoint from ddns, lan_ip, dns, …) |
+| `status` | `iface?` | `configured`, `managed`, `up`, `port`, `address`, `public_key`, `peers`, `firewall{zone,to_lan,to_wan,allow}`, settings |
 | `setup` | `iface, port, subnet, endpoint, fwd_lan, fwd_wan, tunnel, dns, keepalive, keep_configs` | `{ result: created\|updated, iface, public_key, warnings[] }` |
 | `teardown` | `iface, confirm: true` | `{ removed{iface,peers,firewall[],configs}, kept[] }` |
 | `list_peers` | `iface` | `{ now, peers[{ section, name, description, ip, public_key, endpoint, latest_handshake, rx, tx, managed, has_conf }] }` |
 | `add_peer` | `iface, name` | `{ name, section, ip, conf, saved }` |
 | `remove_peer` | `iface, name` | `{ removed, conf_deleted }` |
-| `get_config` | `iface, name` | `{ conf }` oppure errore `ENOENT` |
+| `get_config` | `iface, name` | `{ conf }` or error `ENOENT` |
 
-Gli errori sono restituiti come `{ "error": "EINVAL|EEXIST|ENOENT|EBUSY|ENOSPC|EIO", "message": "…" }`.
+Errors are returned as `{ "error": "EINVAL|EEXIST|ENOENT|EBUSY|ENOSPC|EIO", "message": "…" }`.
 
-Esempio:
+Example:
 
 ```sh
-ubus call luci.wgpeer add_peer '{"iface":"wg0","name":"phone_marco"}'
+ubus call luci.wgpeer add_peer '{"iface":"wg0","name":"phone_alice"}'
 ```
 
-## Test
+## Tests
 
-`tests/test-ubus.sh` gira sul router e verifica: setup (anche idempotenza), sezioni
-firewall e ruleset `fw4 print`, due client con IP `.2` e `.3` attivi in `wg show`, assenza di chiavi private
-dei client in `uci show network` e in tutto `/etc/config`, permessi 600 dei `.conf`,
-validazione dei nomi, rimozione e riuso dell'IP, teardown completo.
+`tests/test-ubus.sh` runs on the router and checks: setup (including
+idempotency), firewall sections and the `fw4 print` ruleset, two clients with
+IPs `.2` and `.3` active in `wg show`, no client private key in
+`uci show network` nor anywhere in `/etc/config`, mode 600 for the `.conf`
+files, name validation, removal and IP reuse, full teardown.
 
 ```sh
-# in una VM pulita
+# in a clean VM
 sh test-ubus.sh                       # wg0, 51820, 10.66.66.0/24
-# su un router che ha già un server WireGuard
+# on a router without a server managed by the app
 sh test-ubus.sh wgtest 51899 10.99.99
 ```
 
-`tests/qemu-run.sh` (host Linux con QEMU) scarica OpenWrt 25.12 x86_64, avvia la VM,
-installa le dipendenze e il pacchetto ed esegue la suite:
+`tests/qemu-run.sh` (Linux host with QEMU) downloads OpenWrt 25.12 x86_64,
+boots the VM, installs the dependencies and the package and runs the suite:
 
 ```sh
 tests/qemu-run.sh bin/packages/*/luci/luci-app-wgpeer-*.apk
 ```
+
+## License
+
+Apache-2.0
