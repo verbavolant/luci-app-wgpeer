@@ -1,15 +1,15 @@
 {
 	"luci-app-wgpeer": {
-		"description": "Grant access to the WireGuard road-warrior configurator",
+		"description": "Grant access to the WireGuard peer configurator",
 		"read": {
 			"ubus": {
-				"luci.wgpeer": [ "defaults", "status", "list_peers" ]
+				"luci.wgpeer": [ "defaults", "status", "list_servers", "list_peers" ]
 			},
 			"uci": [ "network", "firewall" ]
 		},
 		"write": {
 			"ubus": {
-				"luci.wgpeer": [ "setup", "teardown", "add_peer", "remove_peer", "get_config" ]
+				"luci.wgpeer": [ "setup", "set_server", "teardown", "add_peer", "remove_peer", "get_config" ]
 			}
 		}
 	}

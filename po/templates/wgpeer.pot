@@ -238,7 +238,7 @@ msgstr ""
 msgid "Removed %d clients and %d firewall sections."
 msgstr ""
 
-msgid "Left untouched because not created by this app: %s"
+msgid "Left untouched: %s"
 msgstr ""
 
 msgid "Unable to remove: %s"
@@ -248,4 +248,133 @@ msgid "WireGuard Road Warrior"
 msgstr ""
 
 msgid "Grant access to the WireGuard road-warrior configurator"
+msgstr ""
+
+msgid "WireGuard – Servers"
+msgstr ""
+
+msgid "Every WireGuard interface on this router is listed here. A server needs a public endpoint to create new clients."
+msgstr ""
+
+msgid "Servers"
+msgstr ""
+
+msgid "Port"
+msgstr ""
+
+msgid "State"
+msgstr ""
+
+msgid "Endpoint"
+msgstr ""
+
+msgid "not set"
+msgstr ""
+
+msgid "(main)"
+msgstr ""
+
+msgid "zone %s"
+msgstr ""
+
+msgid "zone %s (not managed)"
+msgstr ""
+
+msgid "no zone"
+msgstr ""
+
+msgid "LAN ok"
+msgstr ""
+
+msgid "LAN no"
+msgstr ""
+
+msgid "WAN ok"
+msgstr ""
+
+msgid "WAN no"
+msgstr ""
+
+msgid "UDP ok"
+msgstr ""
+
+msgid "UDP no"
+msgstr ""
+
+msgid "Configure"
+msgstr ""
+
+msgid "New server"
+msgstr ""
+
+msgid "No WireGuard interface found."
+msgstr ""
+
+msgid "Create a server"
+msgstr ""
+
+msgid "Firewall status"
+msgstr ""
+
+msgid "Zone"
+msgstr ""
+
+msgid "New WireGuard server"
+msgstr ""
+
+msgid "WireGuard server %s"
+msgstr ""
+
+msgid "Creates the WireGuard interface, its keys, a firewall zone and the forwarding rules."
+msgstr ""
+
+msgid "This server was created by this app. Changes apply to the interface and its firewall sections."
+msgstr ""
+
+msgid "This interface already exists and was not created by this app: only its settings and the firewall sections created by this app are changed."
+msgstr ""
+
+msgid "Remove server %s"
+msgstr ""
+
+msgid "This removes the clients created by this app, their stored configurations, the firewall sections created by this app and the settings of this server."
+msgstr ""
+
+msgid "Also delete the WireGuard interface %s"
+msgstr ""
+
+msgid "The interface %s already exists, configure it from the server list."
+msgstr ""
+
+msgid "WireGuard – Clients"
+msgstr ""
+
+msgid "No WireGuard server found."
+msgstr ""
+
+msgid "Port %d, subnet %s, endpoint %s."
+msgstr ""
+
+msgid "This server has no public endpoint, so new clients cannot be created."
+msgstr ""
+
+msgid "Configure it"
+msgstr ""
+
+msgid "Client configurations are kept on the router and can be shown again."
+msgstr ""
+
+msgid "Client configurations are shown only once."
+msgstr ""
+
+msgid "Letters, digits and _ only. The first free address of the VPN subnet is assigned automatically. Names are unique across all servers."
+msgstr ""
+
+msgid "Remove the client %s from %s? It will no longer be able to connect."
+msgstr ""
+
+msgid "Host name or public IP address the clients connect to."
+msgstr ""
+
+msgid "When enabled the client .conf files (including their private keys) are stored in /etc/wireguard/clients with mode 600 and can be shown again."
 msgstr ""

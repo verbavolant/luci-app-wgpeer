@@ -18,6 +18,10 @@ NET="${3:-10.66.66}"
 C1=t_client1
 C2=t_client2
 
+IFACE2="${IFACE}2"
+PORT2=$((PORT + 1))
+NET2="$(echo "$NET" | awk -F. '{ printf "%s.%s.%d", $1, $2, $3 + 1 }')"
+
 PASS=0
 FAIL=0
 
@@ -30,6 +34,11 @@ ubus list luci.wgpeer >/dev/null 2>&1 || { echo "luci.wgpeer not found on ubus (
 
 if uci -q get "network.$IFACE" >/dev/null; then
 	echo "network.$IFACE already exists, refusing to touch it"
+	exit 2
+fi
+
+if uci -q get "network.$IFACE2" >/dev/null; then
+	echo "network.$IFACE2 already exists, refusing to touch it"
 	exit 2
 fi
 
@@ -66,6 +75,22 @@ grep -q "iifname \"$IFACE\"" /tmp/wgpeer-fw4.txt && ok "fw4 matches iifname $IFA
 grep -q "udp dport $PORT" /tmp/wgpeer-fw4.txt && ok "fw4 accepts udp dport $PORT" || ko "fw4: no udp dport $PORT"
 grep -q "jump forward_$ZONE\|forward_$ZONE" /tmp/wgpeer-fw4.txt && ok "fw4 has forward_$ZONE" || ko "fw4: no forward_$ZONE"
 rm -f /tmp/wgpeer-fw4.txt
+
+# ------------------------------------------------------------ servers list
+r="$(call list_servers)"
+[ "$(jget "$r" '@.servers[*].iface' | grep -c "^$IFACE$")" -ge 1 ] && ok "list_servers lists $IFACE" || ko "list_servers: $r"
+[ "$(jget "$r" '@.servers[*].main' | grep -c true)" -ge 1 ] && ok "list_servers marks the main server" || ko "no main server in list_servers"
+
+r="$(call set_server "{\"iface\":\"$IFACE\",\"port\":$PORT,\"endpoint\":\"vpn2.example.org\",\"fwd_lan\":true,\"fwd_wan\":true,\"tunnel\":\"split\",\"dns\":[\"$NET.1\"],\"keepalive\":30,\"keep_configs\":true}")"
+[ "$(jget "$r" @.iface)" = "$IFACE" ] && ok "set_server updated $IFACE" || ko "set_server: $r"
+[ "$(uci -q get "wgpeer.srv_$IFACE.endpoint")" = "vpn2.example.org" ] && ok "per-server settings stored" || ko "wgpeer.srv_$IFACE.endpoint: $(uci -q get "wgpeer.srv_$IFACE.endpoint")"
+[ "$(uci -q get wgpeer.main.endpoint)" = "vpn2.example.org" ] && ok "legacy main section kept in sync" || ko "wgpeer.main.endpoint not synced"
+
+r="$(call add_peer "{\"iface\":\"$IFACE\",\"name\":\"${C1}_split\"}")"
+[ "$(jget "$r" @.conf | grep -c "Endpoint = vpn2.example.org:$PORT")" = 1 ] && ok "new client uses the server endpoint" || ko "endpoint in conf: $r"
+[ "$(jget "$r" @.conf | grep -c "$NET.0/24")" = 1 ] && ok "split tunnel lists the VPN subnet" || ko "split conf: $r"
+r="$(call remove_peer "{\"iface\":\"$IFACE\",\"name\":\"${C1}_split\"}")"
+[ "$(jget "$r" @.removed)" = true ] && ok "removed ${C1}_split" || ko "remove split client: $r"
 
 # --------------------------------------------------------------- clients
 r1="$(call add_peer "{\"iface\":\"$IFACE\",\"name\":\"$C1\"}")"
@@ -114,6 +139,37 @@ r="$(call add_peer "{\"iface\":\"wg0;id\",\"name\":\"x\"}")"
 r="$(call list_peers "{\"iface\":\"$IFACE\"}")"
 [ "$(jget "$r" '@.peers[*].name' | wc -l)" -ge 2 ] && ok "list_peers returns the clients" || ko "list_peers: $r"
 
+# ------------------------------------------------------------ second server
+r="$(call setup "{\"iface\":\"$IFACE2\",\"port\":$PORT2,\"subnet\":\"$NET2.0/24\",\"endpoint\":\"vpn2.example.org\",\"fwd_lan\":false,\"fwd_wan\":true,\"tunnel\":\"full\",\"dns\":[\"$NET2.1\"],\"keepalive\":25,\"keep_configs\":false}")"
+[ "$(jget "$r" @.result)" = created ] && ok "setup created $IFACE2" || ko "setup $IFACE2: $r"
+uci -q get "firewall.wg_${IFACE2}_zone" >/dev/null && ok "firewall.wg_${IFACE2}_zone present" || ko "no per-server zone for $IFACE2"
+[ "$(uci -q get "firewall.wg_${IFACE2}_zone.network")" = "$IFACE2" ] && ok "per-server zone contains $IFACE2" || ko "zone network: $(uci -q get "firewall.wg_${IFACE2}_zone.network")"
+[ "$(uci -q get firewall.wg_zone.network)" = "$IFACE" ] && ok "legacy wg_zone still belongs to $IFACE" || ko "wg_zone.network: $(uci -q get firewall.wg_zone.network)"
+[ "$(uci -q get "network.$IFACE2.addresses")" = "$NET2.1/24" ] && ok "$IFACE2 address $NET2.1/24" || ko "$IFACE2 address: $(uci -q get "network.$IFACE2.addresses")"
+
+r="$(call add_peer "{\"iface\":\"$IFACE2\",\"name\":\"$C1\"}")"
+[ "$(jget "$r" @.error)" = EEXIST ] && ok "client names are unique across servers" || ko "duplicate across servers: $r"
+
+r="$(call add_peer "{\"iface\":\"$IFACE2\",\"name\":\"${C1}_b\"}")"
+[ "$(jget "$r" @.ip)" = "$NET2.2" ] && ok "second server assigns $NET2.2" || ko "second server ip: $r"
+
+uci -q delete "wgpeer.srv_$IFACE2.endpoint"
+uci commit wgpeer
+r="$(call add_peer "{\"iface\":\"$IFACE2\",\"name\":\"${C1}_c\"}")"
+[ "$(jget "$r" @.error)" = EINVAL ] && ok "no endpoint, no new client" || ko "endpoint gate: $r"
+uci -q set "wgpeer.srv_$IFACE2.endpoint=vpn2.example.org"
+uci commit wgpeer
+
+r="$(call teardown "{\"iface\":\"$IFACE2\",\"confirm\":true,\"delete_iface\":false}")"
+[ "$(jget "$r" @.removed.iface)" = false ] && ok "teardown can keep the interface" || ko "teardown keep: $r"
+uci -q get "network.$IFACE2" >/dev/null && ok "$IFACE2 kept" || ko "$IFACE2 was deleted"
+uci -q get "wgpeer.srv_$IFACE2" >/dev/null && ko "server settings left behind" || ok "server settings removed"
+uci -q get "firewall.wg_${IFACE2}_zone" >/dev/null && ko "per-server zone left behind" || ok "per-server zone removed"
+
+r="$(call teardown "{\"iface\":\"$IFACE2\",\"confirm\":true,\"delete_iface\":true}")"
+[ "$(jget "$r" @.removed.iface)" = true ] && ok "teardown deletes the interface when asked" || ko "teardown delete: $r"
+uci -q get "network.$IFACE2" >/dev/null && ko "$IFACE2 still present" || ok "$IFACE2 removed"
+
 # ---------------------------------------------------------------- removal
 r="$(call remove_peer "{\"iface\":\"$IFACE\",\"name\":\"$C1\"}")"
 [ "$(jget "$r" @.removed)" = true ] && ok "remove_peer $C1" || ko "remove_peer: $r"
@@ -128,7 +184,7 @@ r="$(call add_peer "{\"iface\":\"$IFACE\",\"name\":\"$C1\"}")"
 r="$(call teardown "{\"iface\":\"$IFACE\",\"confirm\":false}")"
 [ "$(jget "$r" @.error)" = EINVAL ] && ok "teardown requires confirm" || ko "teardown without confirm: $r"
 
-r="$(call teardown "{\"iface\":\"$IFACE\",\"confirm\":true}")"
+r="$(call teardown "{\"iface\":\"$IFACE\",\"confirm\":true,\"delete_iface\":true}")"
 [ "$(jget "$r" @.removed.peers)" = 2 ] && ok "teardown removed 2 peers" || ko "teardown: $r"
 
 uci -q get "network.$IFACE" >/dev/null && ko "network.$IFACE still present" || ok "network.$IFACE removed"

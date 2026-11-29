@@ -2,13 +2,14 @@
 
 🇬🇧 [English](README.md) · 🇮🇹 **Italiano**
 
-Configuratore WireGuard "road warrior" per LuCI (OpenWrt 25.12): crea il server,
-le regole firewall e i client con QR code in pochi clic.
+Configuratore dei peer WireGuard per LuCI (OpenWrt 25.12): crea server road-warrior
+con le loro regole firewall e gestisce i peer di tutte le interfacce WireGuard del
+router, con QR code in pochi clic.
 
 - Frontend: viste JavaScript LuCI (`htdocs/luci-static/resources/view/wgpeer/`)
 - Backend: modulo rpcd in ucode (`/usr/share/rpcd/ucode/wgpeer.uc`), oggetto ubus `luci.wgpeer`
 - QR code generato nel browser con `luci-lib-uqr`, nessuna dipendenza da `qrencode`
-- Menu: **VPN → WireGuard Road Warrior** (pagine *Server* e *Clients*)
+- Menu: **VPN → WireGuard** (pagine *Servers* e *Clients*)
 
 📖 **Guida completa:** 🇬🇧 [English](docs/HOWTO.md) · 🇮🇹 [Italiano](docs/HOWTO.it.md)
 – installazione, compilazione, setup, client e import sui dispositivi, sicurezza,
@@ -33,7 +34,7 @@ ssh $R 'rm -f /tmp/luci-indexcache.*; rm -rf /tmp/luci-modulecache/; /etc/init.d
 ssh $R 'ubus -v list luci.wgpeer'
 ```
 
-Rientra in LuCI e apri **VPN → WireGuard Road Warrior**.
+Rientra in LuCI e apri **VPN → WireGuard**.
 Con la copia manuale l'interfaccia è solo in inglese (la traduzione italiana
 richiede l'apk) e i file non sono tracciati da `apk`: per aggiornarli e
 rimuoverli vedi la [guida](docs/HOWTO.it.md#31-installazione-manuale-consigliata-senza-compilare).
@@ -74,12 +75,15 @@ Istruzioni passo passo (macchina di build, download dell'SDK): [guida §4](docs/
 ## Flusso d'uso
 
 ```
-VPN → WireGuard Road Warrior → Server
+VPN → WireGuard → Servers
 ┌──────────────────────────────────────────────────────────────┐
-│ Server                                                       │
-│   Interface name   [wg0          ]                           │
+│ Servers                                                      │
+│ Interface  Port   Address       Clients  Endpoint    Firewall│
+│ wg0        51820  10.66.66.1/24  2       casa…       zone wg0│
+│ wg1        51822  10.50.0.2/24   1       not set     zone wg │
+│                                        [ New server ]        │
+│ Selected server: wg0                                         │
 │   UDP port         [51820        ]                           │
-│   VPN subnet       [10.66.66.0/24]  router = 10.66.66.1      │
 │   Public endpoint  [casa.example.org]  ← da /etc/config/ddns │
 │ Firewall                                                     │
 │   [x] Allow clients to reach the LAN                         │
@@ -92,8 +96,9 @@ VPN → WireGuard Road Warrior → Server
 │                                        [ Save & Apply ]      │
 └──────────────────────────────────────────────────────────────┘
 
-VPN → WireGuard Road Warrior → Clients
+VPN → WireGuard → Clients
 ┌──────────────────────────────────────────────────────────────┐
+│ Server  [wg0 — 10.66.66.0/24 (2) ▾]                          │
 │ New client   Name [phone_marco      ] [ Create ]             │
 │                                                              │
 │ Name         IP           Latest handshake  Received / Sent  │
@@ -125,11 +130,13 @@ etichette compaiono tradotte.
 | Dove | Sezione | Contenuto |
 |---|---|---|
 | `network` | `<iface>` (`interface`, `proto wireguard`) | chiave privata del **server**, `listen_port`, `addresses <subnet>.1/24` |
-| `network` | `wgpeer_<nome>` (`wireguard_<iface>`) | `description`, `public_key`, `preshared_key`, `allowed_ips <ip>/32` |
-| `firewall` | `wg_zone` | zona `wg` (input ACCEPT, output ACCEPT, forward REJECT) |
-| `firewall` | `wg_to_lan`, `wg_to_wan` | forwarding dalla zona VPN a `lan` / `wan` |
-| `firewall` | `wg_allow` | regola `Allow-WireGuard` (WAN, UDP, porta) |
-| `wgpeer` | `main` | endpoint, tunnel full/split, DNS, keepalive, `keep_configs` |
+| `network` | `wgpeer_<nome>` (`wireguard_<iface>`) | `description`, `public_key`, `preshared_key`, `allowed_ips <ip>/32` (nomi unici tra i server) |
+| `firewall` | `wg_zone` | primo server: zona `wg` (input ACCEPT, output ACCEPT, forward REJECT) |
+| `firewall` | `wg_to_lan`, `wg_to_wan` | primo server: forwarding dalla zona VPN a `lan` / `wan` |
+| `firewall` | `wg_allow` | primo server: regola `Allow-WireGuard` (WAN, UDP, porta) |
+| `firewall` | `wg_<iface>_zone`, `wg_<iface>_to_lan`, `wg_<iface>_to_wan`, `wg_<iface>_allow` | stesse sezioni per ogni altro server (zona `wg_<iface>`) |
+| `wgpeer` | `main` | primo server, storico: endpoint, tunnel full/split, DNS, keepalive, `keep_configs` (tenuto allineato) |
+| `wgpeer` | `srv_<iface>` (`server`) | endpoint, tunnel, DNS, keepalive, `keep_configs`, flag firewall e `created` del singolo server |
 | file | `/etc/wireguard/clients/<nome>.conf` | solo se "Keep client configurations" è attivo, permessi 600 |
 
 Le modifiche al server vengono applicate con `uci commit` + `ubus call network reload`
@@ -151,33 +158,42 @@ attiva con `wg set`, senza riavviarla: gli altri client restano collegati.
 
 ## Compatibilità con peer creati a mano o con wg-peer.sh
 
-- Se l'interfaccia esiste già (es. un `wg0` creato a mano) non viene ricreata:
-  la pagina Server la mostra come configurata e "Save & Apply" la **adotta**,
-  aggiornando solo porta, endpoint e default dei client. La chiave del server non cambia.
+- Tutte le interfacce WireGuard sono elencate nella pagina Servers. Se l'interfaccia
+  esiste già (es. un `wg0` creato a mano) non viene ricreata: "Save & Apply" la
+  **adotta**, aggiornando impostazioni, default dei client e le sezioni firewall
+  create dall'app. La chiave del server non cambia.
+- Il primo server configurato dall'app mantiene i nomi storici delle sezioni firewall
+  (`wg_zone`, `wg_to_lan`, `wg_to_wan`, `wg_allow`); ogni altro server usa
+  `wg_<iface>_*`. Le installazioni esistenti non richiedono migrazioni: `wgpeer.main`
+  resta il fallback per la sua interfaccia finché non si salva una volta dalle impostazioni.
 - Le sezioni firewall equivalenti già presenti (una zona che contiene l'interfaccia,
-  forwarding `wg → lan/wan`, una regola WAN che accetta la porta UDP) vengono riusate
+  forwarding `→ lan/wan`, una regola WAN che accetta la porta UDP) vengono riusate
   e **mai modificate**; le sezioni a nome fisso vengono create solo per ciò che manca.
   Se si disattiva un forwarding che esiste in una sezione non gestita, viene mostrato un avviso.
 - I peer `wireguard_<iface>` non creati dall'app (anonimi o con altro nome) compaiono
   nella tabella come *manual*, con handshake e traffico; i loro indirizzi vengono
   considerati occupati quando si assegna il prossimo IP libero. Non vengono rimossi
-  singolarmente dall'app (si gestiscono da Rete → Interfacce), ma "Remove everything"
-  elimina tutti i peer dell'interfaccia.
+  singolarmente dall'app (si gestiscono da Rete → Interfacce); rimuovendo i dati
+  dell'app restano, eliminando l'interfaccia vengono rimossi anche loro.
+- I nomi dei client sono unici tra tutti i server: lo stesso nome non può essere usato
+  su due interfacce. Un nuovo client si può creare solo su un server con endpoint pubblico.
 
 ## Metodi ubus
 
 | Metodo | Parametri | Risposta |
 |---|---|---|
 | `defaults` | — | valori proposti (iface, port, subnet, endpoint da ddns, lan_ip, dns, …) |
-| `status` | `iface?` | `configured`, `managed`, `up`, `port`, `address`, `public_key`, `peers`, `firewall{zone,to_lan,to_wan,allow}`, impostazioni |
+| `status` | `iface?` | `configured`, `managed`, `main`, `up`, `port`, `address`, `public_key`, `peers`, `firewall{zone,to_lan,to_wan,allow}`, impostazioni |
+| `list_servers` | — | `{ main, servers[{ iface, main, up, port, address, subnet, public_key, peers, managed_peers, endpoint, tunnel, dns, keepalive, keep_configs, fwd_lan, fwd_wan, created, firewall{…} }] }` |
 | `setup` | `iface, port, subnet, endpoint, fwd_lan, fwd_wan, tunnel, dns, keepalive, keep_configs` | `{ result: created\|updated, iface, public_key, warnings[] }` |
-| `teardown` | `iface, confirm: true` | `{ removed{iface,peers,firewall[],configs}, kept[] }` |
-| `list_peers` | `iface` | `{ now, peers[{ section, name, description, ip, public_key, endpoint, latest_handshake, rx, tx, managed, has_conf }] }` |
+| `set_server` | `iface, port, endpoint, fwd_lan, fwd_wan, tunnel, dns, keepalive, keep_configs` | `{ iface, public_key, warnings[] }` |
+| `teardown` | `iface, confirm: true, delete_iface?` | `{ removed{iface,peers,firewall[],configs,settings}, kept[] }` |
+| `list_peers` | `iface` | `{ now, iface, server{endpoint,tunnel,dns,keepalive,keep_configs}, peers[{ section, name, description, ip, public_key, endpoint, latest_handshake, rx, tx, managed, has_conf }] }` |
 | `add_peer` | `iface, name` | `{ name, section, ip, conf, saved }` |
 | `remove_peer` | `iface, name` | `{ removed, conf_deleted }` |
 | `get_config` | `iface, name` | `{ conf }` oppure errore `ENOENT` |
 
-Gli errori sono restituiti come `{ "error": "EINVAL|EEXIST|ENOENT|EBUSY|ENOSPC|EIO", "message": "…" }`.
+Gli errori sono restituiti come `{ "error": "EINVAL|EEXIST|ENOENT|ENOSPC|EIO", "message": "…" }`.
 
 Esempio:
 
@@ -190,7 +206,9 @@ ubus call luci.wgpeer add_peer '{"iface":"wg0","name":"phone_marco"}'
 `tests/test-ubus.sh` gira sul router e verifica: setup (anche idempotenza), sezioni
 firewall e ruleset `fw4 print`, due client con IP `.2` e `.3` attivi in `wg show`,
 assenza di chiavi private dei client in `uci show network` e in tutto `/etc/config`,
-permessi 600 dei `.conf`, validazione dei nomi, rimozione e riuso dell'IP, teardown completo.
+permessi 600 dei `.conf`, validazione dei nomi, rimozione e riuso dell'IP,
+`list_servers`/`set_server`, un secondo server con sezioni firewall proprie e nomi
+unici, e i due modi di teardown (interfaccia conservata o eliminata).
 
 ```sh
 # in una VM pulita

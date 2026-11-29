@@ -25,7 +25,7 @@ import { connect } from 'ubus';
 const CLIENT_DIR = '/etc/wireguard/clients';
 const SETTINGS = '/etc/config/wgpeer';
 const SECTION_PREFIX = 'wgpeer_';
-const FW_SECTIONS = [ 'wg_zone', 'wg_to_lan', 'wg_to_wan', 'wg_allow' ];
+const SERVER_PREFIX = 'srv_';
 
 const RE_IFACE = /^[A-Za-z][A-Za-z0-9_]{0,10}$/;
 const RE_NAME = /^[A-Za-z0-9_]{1,32}$/;
@@ -260,16 +260,53 @@ function open_cursor() {
 	return uci;
 }
 
-function settings(uci) {
-	const keepalive = uci.get('wgpeer', 'main', 'keepalive');
+function server_section(iface) {
+	return SERVER_PREFIX + iface;
+}
+
+// Per-server settings live in `config server 'srv_<iface>'`. The legacy
+// `config wgpeer 'main'` values are the fallback for the interface it names,
+// so an existing installation keeps working without a migration.
+// IT: le impostazioni per server stanno in `config server 'srv_<iface>'`. I
+// valori di `config wgpeer 'main'` sono il fallback per l'interfaccia che
+// nomina, così un'installazione esistente continua a funzionare senza migrazione.
+function server_settings(uci, iface) {
+	const section = server_section(iface);
+	const configured = uci.get('wgpeer', section) == 'server';
+	const legacy = (uci.get('wgpeer', 'main', 'iface') == iface);
+	const get = (opt) => configured ? uci.get('wgpeer', section, opt)
+		: (legacy ? uci.get('wgpeer', 'main', opt) : null);
+	const keepalive = get('keepalive');
 
 	return {
-		iface: uci.get('wgpeer', 'main', 'iface'),
-		endpoint: uci.get('wgpeer', 'main', 'endpoint') ?? '',
-		tunnel: (uci.get('wgpeer', 'main', 'tunnel') == 'split') ? 'split' : 'full',
-		dns: list_of(uci.get('wgpeer', 'main', 'dns')),
+		iface: iface,
+		configured: configured,
+		legacy: legacy,
+		endpoint: get('endpoint') ?? '',
+		tunnel: (get('tunnel') == 'split') ? 'split' : 'full',
+		dns: list_of(get('dns')),
 		keepalive: (keepalive != null) ? int(keepalive) : 25,
-		keep_configs: uci.get('wgpeer', 'main', 'keep_configs') == '1'
+		keep_configs: get('keep_configs') == '1',
+		fwd_lan: get('fwd_lan') != '0',
+		fwd_wan: get('fwd_wan') != '0',
+		created: get('created') == '1'
+	};
+}
+
+// Firewall sections of a server: the legacy fixed names belong to the server
+// named by `wgpeer.main.iface`, every other server gets its own set.
+// IT: sezioni firewall di un server: i nomi fissi storici appartengono al
+// server indicato da `wgpeer.main.iface`, ogni altro server ha il proprio set.
+function fw_sections(uci, iface) {
+	if (uci.get('wgpeer', 'main', 'iface') == iface)
+		return { zone: 'wg_zone', to_lan: 'wg_to_lan', to_wan: 'wg_to_wan', allow: 'wg_allow', zname: 'wg' };
+
+	return {
+		zone: `wg_${iface}_zone`,
+		to_lan: `wg_${iface}_to_lan`,
+		to_wan: `wg_${iface}_to_wan`,
+		allow: `wg_${iface}_allow`,
+		zname: `wg_${iface}`
 	};
 }
 
@@ -479,19 +516,20 @@ function zone_names(uci) {
 function fw_state(uci, iface, port) {
 	const z = zone_for(uci, iface);
 	const zn = zone_names(uci);
+	const names = fw_sections(uci, iface);
 	const zname = z?.name;
 	const fwd = (key, dest) => {
 		const all = zname ? find_forwardings(uci, zname, dest) : [];
 
-		return { present: length(all) > 0, managed: index(all, key) >= 0 };
+		return { present: length(all) > 0, managed: index(all, names[key]) >= 0 };
 	};
 	const allow = port ? find_allow_rules(uci, zn.wan, port) : [];
 
 	return {
-		zone: { present: !!z, managed: z?.section == 'wg_zone', name: zname },
-		to_lan: fwd('wg_to_lan', zn.lan),
-		to_wan: fwd('wg_to_wan', zn.wan),
-		allow: { present: length(allow) > 0, managed: index(allow, 'wg_allow') >= 0 }
+		zone: { present: !!z, managed: z?.section == names.zone, name: zname },
+		to_lan: fwd('to_lan', zn.lan),
+		to_wan: fwd('to_wan', zn.wan),
+		allow: { present: length(allow) > 0, managed: index(allow, names.allow) >= 0 }
 	};
 }
 
@@ -500,60 +538,69 @@ function fw_state(uci, iface, port) {
 // IT: crea o aggiorna le sezioni a nome fisso. Le sezioni equivalenti create
 // a mano (o da wg-peer.sh) vengono riusate e mai modificate.
 function fw_apply(uci, iface, port, old_port, fwd_lan, fwd_wan, warnings) {
+	const names = fw_sections(uci, iface);
 	const zn = zone_names(uci);
 	const z = zone_for(uci, iface);
 	let zname;
 
-	if (z && z.section != 'wg_zone') {
+	if (z && z.section != names.zone) {
 		zname = z.name;
-		uci.delete('firewall', 'wg_zone');
+		uci.delete('firewall', names.zone);
 	}
 	else {
-		zname = zone_named(uci, 'wg', 'wg_zone') ? iface : 'wg';
+		zname = zone_named(uci, names.zname, names.zone) ? iface : names.zname;
 
-		if (zone_named(uci, zname, 'wg_zone'))
+		if (zone_named(uci, zname, names.zone))
 			return fail('EEXIST', `A firewall zone named "${zname}" already exists`);
 
-		uci.set('firewall', 'wg_zone', 'zone');
-		uci.set('firewall', 'wg_zone', 'name', zname);
-		uci.set('firewall', 'wg_zone', 'network', [ iface ]);
-		uci.set('firewall', 'wg_zone', 'input', 'ACCEPT');
-		uci.set('firewall', 'wg_zone', 'output', 'ACCEPT');
-		uci.set('firewall', 'wg_zone', 'forward', 'REJECT');
+		// Keep interfaces added to the zone by hand.
+		// IT: conserva le interfacce aggiunte alla zona a mano.
+		const nets = list_of(uci.get('firewall', names.zone, 'network'));
+
+		if (index(nets, iface) < 0)
+			push(nets, iface);
+
+		uci.set('firewall', names.zone, 'zone');
+		uci.set('firewall', names.zone, 'name', zname);
+		uci.set('firewall', names.zone, 'network', nets);
+		uci.set('firewall', names.zone, 'input', 'ACCEPT');
+		uci.set('firewall', names.zone, 'output', 'ACCEPT');
+		uci.set('firewall', names.zone, 'forward', 'REJECT');
 	}
 
-	for (let f in [ [ 'wg_to_lan', zn.lan, fwd_lan ], [ 'wg_to_wan', zn.wan, fwd_wan ] ]) {
-		const foreign = filter(find_forwardings(uci, zname, f[1]), (n) => n != f[0]);
+	for (let f in [ [ 'to_lan', zn.lan, fwd_lan ], [ 'to_wan', zn.wan, fwd_wan ] ]) {
+		const sec = names[f[0]];
+		const foreign = filter(find_forwardings(uci, zname, f[1]), (n) => n != sec);
 
 		if (f[2] && !length(foreign)) {
-			uci.set('firewall', f[0], 'forwarding');
-			uci.set('firewall', f[0], 'src', zname);
-			uci.set('firewall', f[0], 'dest', f[1]);
+			uci.set('firewall', sec, 'forwarding');
+			uci.set('firewall', sec, 'src', zname);
+			uci.set('firewall', sec, 'dest', f[1]);
 		}
 		else {
-			uci.delete('firewall', f[0]);
+			uci.delete('firewall', sec);
 
 			if (!f[2] && length(foreign))
 				push(warnings, `Forwarding ${zname} → ${f[1]} is still allowed by a firewall section not managed by this app (${join(', ', foreign)})`);
 		}
 	}
 
-	const foreign_allow = filter(find_allow_rules(uci, zn.wan, port), (n) => n != 'wg_allow');
+	const foreign_allow = filter(find_allow_rules(uci, zn.wan, port), (n) => n != names.allow);
 
 	if (length(foreign_allow)) {
-		uci.delete('firewall', 'wg_allow');
+		uci.delete('firewall', names.allow);
 	}
 	else {
-		uci.set('firewall', 'wg_allow', 'rule');
-		uci.set('firewall', 'wg_allow', 'name', 'Allow-WireGuard');
-		uci.set('firewall', 'wg_allow', 'src', zn.wan);
-		uci.set('firewall', 'wg_allow', 'proto', 'udp');
-		uci.set('firewall', 'wg_allow', 'dest_port', `${port}`);
-		uci.set('firewall', 'wg_allow', 'target', 'ACCEPT');
+		uci.set('firewall', names.allow, 'rule');
+		uci.set('firewall', names.allow, 'name', 'Allow-WireGuard');
+		uci.set('firewall', names.allow, 'src', zn.wan);
+		uci.set('firewall', names.allow, 'proto', 'udp');
+		uci.set('firewall', names.allow, 'dest_port', `${port}`);
+		uci.set('firewall', names.allow, 'target', 'ACCEPT');
 	}
 
 	if (old_port && old_port != port) {
-		const stale = filter(find_allow_rules(uci, zn.wan, old_port), (n) => n != 'wg_allow');
+		const stale = filter(find_allow_rules(uci, zn.wan, old_port), (n) => n != names.allow);
 
 		if (length(stale))
 			push(warnings, `UDP port ${old_port} is still open on WAN by a firewall rule not managed by this app (${join(', ', stale)})`);
@@ -638,6 +685,41 @@ function open_iface(iface) {
 }
 
 
+// Writes the per-server settings and keeps the legacy `main` section in sync
+// when this is the server it names.
+// IT: scrive le impostazioni per server e tiene allineata la sezione storica
+// `main` quando si tratta del server che nomina.
+function save_server(uci, iface, a, dns, created) {
+	const section = server_section(iface);
+
+	uci.set('wgpeer', section, 'server');
+	uci.set('wgpeer', section, 'endpoint', a.endpoint);
+	uci.set('wgpeer', section, 'tunnel', a.tunnel);
+	uci.set('wgpeer', section, 'keepalive', `${a.keepalive}`);
+	uci.set('wgpeer', section, 'keep_configs', a.keep_configs ? '1' : '0');
+	uci.set('wgpeer', section, 'fwd_lan', a.fwd_lan ? '1' : '0');
+	uci.set('wgpeer', section, 'fwd_wan', a.fwd_wan ? '1' : '0');
+	uci.set('wgpeer', section, 'created', created ? '1' : '0');
+
+	if (length(dns))
+		uci.set('wgpeer', section, 'dns', dns);
+	else
+		uci.delete('wgpeer', section, 'dns');
+
+	if (uci.get('wgpeer', 'main', 'iface') == iface) {
+		uci.set('wgpeer', 'main', 'endpoint', a.endpoint);
+		uci.set('wgpeer', 'main', 'tunnel', a.tunnel);
+		uci.set('wgpeer', 'main', 'keepalive', `${a.keepalive}`);
+		uci.set('wgpeer', 'main', 'keep_configs', a.keep_configs ? '1' : '0');
+
+		if (length(dns))
+			uci.set('wgpeer', 'main', 'dns', dns);
+		else
+			uci.delete('wgpeer', 'main', 'dns');
+	}
+}
+
+
 /* --------------------------------------------------------------- methods */
 
 const methods = {
@@ -667,17 +749,19 @@ const methods = {
 		args: { iface: 'wg0' },
 		call: function(req) {
 			const uci = open_cursor();
-			const set = settings(uci);
-			const iface = req.args?.iface ?? set.iface ?? 'wg0';
+			const main_iface = uci.get('wgpeer', 'main', 'iface');
+			const iface = req.args?.iface ?? main_iface ?? 'wg0';
 
 			if (!match(iface, RE_IFACE))
 				return fail('EINVAL', 'Invalid interface name');
 
 			const info = iface_info(uci, iface);
+			const set = server_settings(uci, iface);
 			const res = {
 				configured: !!info,
-				managed: !!info && set.iface == iface,
+				managed: !!info && (set.configured || set.legacy),
 				iface: iface,
+				main: main_iface,
 				interfaces: wireguard_ifaces(uci),
 				endpoint: set.endpoint,
 				tunnel: set.tunnel,
@@ -741,12 +825,10 @@ const methods = {
 				return fail('EINVAL', 'Invalid keepalive');
 
 			const uci = open_cursor();
-			const set = settings(uci);
+			const main_iface = uci.get('wgpeer', 'main', 'iface');
+			const set = server_settings(uci, a.iface);
 			let info = iface_info(uci, a.iface);
 			let result, old_port = null;
-
-			if (set.iface && set.iface != a.iface && iface_info(uci, set.iface))
-				return fail('EBUSY', `The server is already configured on "${set.iface}", remove it first`);
 
 			if (!info && uci.get('network', a.iface) != null)
 				return fail('EEXIST', `"${a.iface}" already exists and is not a WireGuard interface`);
@@ -766,6 +848,13 @@ const methods = {
 
 				if (lan && ((net & mask(lan.prefix)) == lan.net || (lan.net & mask(24)) == net))
 					return fail('EINVAL', 'The VPN subnet overlaps the LAN subnet');
+
+				for (let other in wireguard_ifaces(uci)) {
+					const oi = iface_info(uci, other);
+
+					if (oi?.net != null && oi?.prefix != null && (net & mask(oi.prefix)) == oi.net)
+						return fail('EEXIST', `The VPN subnet overlaps "${other}" (${oi.subnet})`);
+				}
 
 				const priv = wg_genkey();
 
@@ -789,25 +878,22 @@ const methods = {
 				result = 'updated';
 			}
 
+			// The first server takes the legacy firewall section names.
+			// IT: il primo server usa i nomi storici delle sezioni firewall.
+			if (!main_iface)
+				uci.set('wgpeer', 'main', 'iface', a.iface);
+
 			const warnings = [];
 			const err = fw_apply(uci, a.iface, a.port, old_port, a.fwd_lan, a.fwd_wan, warnings);
 
 			if (err) {
 				uci.revert('network');
 				uci.revert('firewall');
+				uci.revert('wgpeer');
 				return err;
 			}
 
-			uci.set('wgpeer', 'main', 'iface', a.iface);
-			uci.set('wgpeer', 'main', 'endpoint', a.endpoint);
-			uci.set('wgpeer', 'main', 'tunnel', a.tunnel);
-			uci.set('wgpeer', 'main', 'keepalive', `${a.keepalive}`);
-			uci.set('wgpeer', 'main', 'keep_configs', a.keep_configs ? '1' : '0');
-
-			if (length(dns))
-				uci.set('wgpeer', 'main', 'dns', dns);
-			else
-				uci.delete('wgpeer', 'main', 'dns');
+			save_server(uci, a.iface, a, dns, result == 'created' || set.created);
 
 			uci.commit('network');
 			uci.commit('firewall');
@@ -825,8 +911,80 @@ const methods = {
 		}
 	},
 
+	// Configures an existing WireGuard interface (settings and firewall) without
+	// recreating it. setup() remains the method that creates a new interface.
+	// IT: configura un'interfaccia WireGuard esistente (impostazioni e firewall)
+	// senza ricrearla. setup() resta il metodo che crea una nuova interfaccia.
+	set_server: {
+		args: {
+			iface: 'wg0', port: 51820, endpoint: 'host', fwd_lan: true, fwd_wan: true,
+			tunnel: 'full', dns: [ '' ], keepalive: 25, keep_configs: false
+		},
+		call: function(req) {
+			const a = req.args ?? {};
+
+			if (!match(a.iface ?? '', RE_IFACE))
+				return fail('EINVAL', 'Invalid interface name');
+
+			if (!valid_int(a.port, 1, 65535))
+				return fail('EINVAL', 'Invalid port');
+
+			// IT: un server esistente può non avere un endpoint pubblico (es.
+			// site-to-site): i suoi client non si potranno creare finché non lo si imposta.
+			if (length(a.endpoint ?? '') && !valid_host(a.endpoint))
+				return fail('EINVAL', 'Invalid public endpoint');
+
+			if (!valid_bool(a.fwd_lan) || !valid_bool(a.fwd_wan) || !valid_bool(a.keep_configs))
+				return fail('EINVAL', 'Invalid flag value');
+
+			if (a.tunnel != 'full' && a.tunnel != 'split')
+				return fail('EINVAL', 'Invalid tunnel mode');
+
+			const dns = filter(a.dns ?? [], length);
+
+			for (let d in dns)
+				if (!valid_ip(d))
+					return fail('EINVAL', `Invalid DNS server "${d}"`);
+
+			if (!valid_int(a.keepalive, 0, 65535))
+				return fail('EINVAL', 'Invalid keepalive');
+
+			const ctx = open_iface(a.iface);
+
+			if (ctx.error)
+				return ctx;
+
+			const uci = ctx.uci, info = ctx.info;
+
+			for (let other in wireguard_ifaces(uci))
+				if (other != a.iface && int(uci.get('network', other, 'listen_port') ?? 0) == a.port)
+					return fail('EEXIST', `UDP port ${a.port} is already used by "${other}"`);
+
+			const set = server_settings(uci, a.iface);
+			const warnings = [];
+			const err = fw_apply(uci, a.iface, a.port, info.port, a.fwd_lan, a.fwd_wan, warnings);
+
+			if (err) {
+				uci.revert('firewall');
+				return err;
+			}
+
+			if (a.port != info.port)
+				uci.set('network', a.iface, 'listen_port', `${a.port}`);
+
+			save_server(uci, a.iface, a, dns, set.created);
+
+			uci.commit('network');
+			uci.commit('firewall');
+			uci.commit('wgpeer');
+			reload({ network: true, firewall: true });
+
+			return { iface: a.iface, public_key: server_pubkey(a.iface, info), warnings: warnings };
+		}
+	},
+
 	teardown: {
-		args: { iface: 'wg0', confirm: false },
+		args: { iface: 'wg0', confirm: false, delete_iface: false },
 		call: function(req) {
 			if (req.args?.confirm !== true)
 				return fail('EINVAL', 'Confirmation required');
@@ -839,12 +997,19 @@ const methods = {
 			const uci = ctx.uci, info = ctx.info;
 
 			const iface = req.args.iface;
+			const names = fw_sections(uci, iface);
+			const delete_iface = req.args?.delete_iface === true;
 			const fw = fw_state(uci, iface, info.port);
-			const removed = { iface: true, peers: 0, firewall: [], configs: 0 };
+			const removed = { iface: false, peers: 0, firewall: [], configs: 0, settings: false };
 			const kept = [];
 
 			for (let s in peers_of(uci, iface)) {
 				const name = managed_name(s);
+
+				// Peers created by hand stay when the interface is not removed.
+				// IT: i peer creati a mano restano se l'interfaccia non viene rimossa.
+				if (!name && !delete_iface)
+					continue;
 
 				if (name && unlink(conf_path(name)))
 					removed.configs++;
@@ -853,9 +1018,32 @@ const methods = {
 				removed.peers++;
 			}
 
-			uci.delete('network', iface);
+			if (delete_iface) {
+				uci.delete('network', iface);
+				removed.iface = true;
+			}
+			else {
+				push(kept, `interface "${iface}"`);
+			}
 
-			for (let sec in FW_SECTIONS) {
+			// The zone may also contain interfaces added by hand: in that case keep
+			// it and only drop this one, so their firewall keeps working.
+			// IT: la zona può contenere anche interfacce aggiunte a mano: in quel
+			// caso la si conserva togliendo solo questa, per non romperne il firewall.
+			if (uci.get('firewall', names.zone) != null) {
+				const nets = filter(list_of(uci.get('firewall', names.zone, 'network')), (n) => n != iface);
+
+				if (length(nets)) {
+					uci.set('firewall', names.zone, 'network', nets);
+					push(kept, `zone "${fw.zone.name}" (used by other interfaces)`);
+				}
+				else {
+					uci.delete('firewall', names.zone);
+					push(removed.firewall, names.zone);
+				}
+			}
+
+			for (let sec in [ names.to_lan, names.to_wan, names.allow ]) {
 				if (uci.get('firewall', sec) != null) {
 					uci.delete('firewall', sec);
 					push(removed.firewall, sec);
@@ -874,6 +1062,11 @@ const methods = {
 			if (fw.allow.present && !fw.allow.managed)
 				push(kept, `WAN rule for UDP ${info.port}`);
 
+			if (uci.get('wgpeer', server_section(iface)) != null) {
+				uci.delete('wgpeer', server_section(iface));
+				removed.settings = true;
+			}
+
 			if (uci.get('wgpeer', 'main', 'iface') == iface)
 				uci.delete('wgpeer', 'main', 'iface');
 
@@ -886,6 +1079,52 @@ const methods = {
 		}
 	},
 
+	list_servers: {
+		call: function() {
+			const uci = open_cursor();
+			const main_iface = uci.get('wgpeer', 'main', 'iface');
+			const bus = connect();
+			const servers = [];
+
+			for (let iface in wireguard_ifaces(uci)) {
+				const info = iface_info(uci, iface);
+				const set = server_settings(uci, iface);
+				const st = bus?.call(`network.interface.${iface}`, 'status', {});
+				const peers = peers_of(uci, iface);
+				const fw = fw_state(uci, iface, info.port);
+				// IT: per un server mai configurato dall'app i flag partono da ciò
+				// che il firewall fa davvero, così salvare non apre la LAN da solo.
+				const known = set.configured || set.legacy;
+
+				push(servers, {
+					iface: iface,
+					main: main_iface == iface,
+					up: !!st?.up,
+					port: info.port,
+					address: info.address,
+					subnet: info.subnet,
+					public_key: server_pubkey(iface, info),
+					peers: length(peers),
+					managed_peers: length(filter(peers, (p) => managed_name(p) != null)),
+					configured: set.configured || set.legacy,
+					endpoint: set.endpoint,
+					tunnel: set.tunnel,
+					dns: set.dns,
+					keepalive: set.keepalive,
+					keep_configs: set.keep_configs,
+					fwd_lan: known ? set.fwd_lan : fw.to_lan.present,
+					fwd_wan: known ? set.fwd_wan : fw.to_wan.present,
+					created: set.created,
+					firewall: fw
+				});
+			}
+
+			bus?.disconnect();
+
+			return { main: main_iface, servers: servers };
+		}
+	},
+
 	list_peers: {
 		args: { iface: 'wg0' },
 		call: function(req) {
@@ -894,8 +1133,8 @@ const methods = {
 			if (ctx.error)
 				return ctx;
 
-			const uci = ctx.uci, info = ctx.info;
-
+			const uci = ctx.uci;
+			const set = server_settings(uci, req.args.iface);
 			const dump = wg_dump(req.args.iface);
 			const peers = [];
 
@@ -920,7 +1159,18 @@ const methods = {
 				});
 			}
 
-			return { now: time(), peers: peers };
+			return {
+				now: time(),
+				iface: req.args.iface,
+				server: {
+					endpoint: set.endpoint,
+					tunnel: set.tunnel,
+					dns: set.dns,
+					keepalive: set.keepalive,
+					keep_configs: set.keep_configs
+				},
+				peers: peers
+			};
 		}
 	},
 
@@ -940,14 +1190,14 @@ const methods = {
 			const uci = ctx.uci, info = ctx.info;
 
 			const iface = req.args.iface;
-			const set = settings(uci);
+			const set = server_settings(uci, iface);
 			const section = SECTION_PREFIX + name;
 
 			if (!info.address)
 				return fail('EINVAL', `"${iface}" has no IPv4 address`);
 
 			if (!length(set.endpoint))
-				return fail('EINVAL', 'No public endpoint configured, set it in the Server page');
+				return fail('EINVAL', `No public endpoint configured for "${iface}", set it in the Servers page`);
 
 			if (uci.get('network', section) != null)
 				return fail('EEXIST', `A client named "${name}" already exists`);

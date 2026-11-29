@@ -6,9 +6,9 @@
 'require ui';
 'require uqr';
 
-var callStatus = rpc.declare({
+var callListServers = rpc.declare({
 	object: 'luci.wgpeer',
-	method: 'status'
+	method: 'list_servers'
 });
 
 var callListPeers = rpc.declare({
@@ -40,6 +40,21 @@ function check(res) {
 		throw new Error(res.message || res.error);
 
 	return res;
+}
+
+function pageUrl(path, params) {
+	var q = [];
+
+	for (var k in params)
+		q.push(encodeURIComponent(k) + '=' + encodeURIComponent(params[k]));
+
+	return L.url(path) + (q.length ? '?' + q.join('&') : '');
+}
+
+function queryParam(name) {
+	var m = new RegExp('[?&]' + name + '=([^&]*)').exec(window.location.search);
+
+	return m ? decodeURIComponent(m[1].replace(/\+/g, ' ')) : null;
 }
 
 function copyText(text) {
@@ -75,12 +90,28 @@ function downloadText(filename, text) {
 
 return view.extend({
 	load: function() {
-		return callStatus().then(function(st) {
-			if (!st || !st.configured)
-				return [ st, null ];
+		return callListServers().then(function(res) {
+			var servers = (res && res.servers) || [],
+			    want = queryParam('iface'),
+			    sel = null;
 
-			return callListPeers(st.iface).then(function(peers) {
-				return [ st, peers ];
+			for (var i = 0; i < servers.length; i++)
+				if (servers[i].iface == want)
+					sel = servers[i];
+
+			if (!sel) {
+				for (var j = 0; j < servers.length; j++)
+					if (!sel && servers[j].main)
+						sel = servers[j];
+
+				sel = sel || servers[0] || null;
+			}
+
+			if (!sel)
+				return [ res || {}, null, null ];
+
+			return callListPeers(sel.iface).then(function(peers) {
+				return [ res, sel, peers ];
 			});
 		});
 	},
@@ -159,20 +190,46 @@ return view.extend({
 		return callListPeers(this.iface).then(L.bind(this.updateTable, this));
 	},
 
-	render: function(data) {
-		var st = data[0] || {},
-		    peers = data[1];
+	renderSelector: function(servers, sel) {
+		var select = E('select', {
+			'class': 'cbi-input-select',
+			'change': function(ev) {
+				window.location.href = pageUrl('admin/vpn/wgpeer/clients', { iface: ev.target.value });
+			}
+		}, servers.map(function(s) {
+			return E('option', { 'value': s.iface },
+				'%s — %s (%d)'.format(s.iface, s.subnet || '-', s.peers));
+		}));
 
-		if (!st.configured)
+		select.value = sel.iface;
+
+		return E('div', { 'class': 'cbi-value' }, [
+			E('label', { 'class': 'cbi-value-title' }, _('Server')),
+			E('div', { 'class': 'cbi-value-field' }, [
+				select,
+				E('div', { 'class': 'cbi-value-description' },
+					_('Port %d, subnet %s, endpoint %s.').format(sel.port, sel.subnet || '-', sel.endpoint || _('not set')))
+			])
+		]);
+	},
+
+	render: function(data) {
+		var res = data[0] || {},
+		    servers = res.servers || [],
+		    sel = data[1],
+		    peers = data[2];
+
+		if (!servers.length || !sel)
 			return E([], [
-				E('h2', {}, _('WireGuard Road Warrior – Clients')),
+				E('h2', {}, _('WireGuard – Clients')),
 				E('p', {}, [
-					_('The WireGuard server is not set up yet.'), ' ',
-					E('a', { 'href': L.url('admin/vpn/wgpeer/server') }, _('Go to the Server page'))
+					_('No WireGuard server found.'), ' ',
+					E('a', { 'href': pageUrl('admin/vpn/wgpeer/servers', { new: 1 }) }, _('Create a server'))
 				])
 			]);
 
-		this.iface = st.iface;
+		this.sel = sel;
+		this.iface = sel.iface;
 		this.table = E('table', { 'class': 'table cbi-section-table' }, [
 			E('tr', { 'class': 'tr table-titles' }, [
 				E('th', { 'class': 'th' }, _('Name')),
@@ -186,36 +243,47 @@ return view.extend({
 		this.updateTable(peers);
 		poll.add(L.bind(this.refresh, this), 5);
 
-		var nameInput = E('input', {
-			'type': 'text',
-			'class': 'cbi-input-text',
-			'placeholder': _('client name, e.g. phone_marco'),
-			'maxlength': 32,
-			'keydown': L.bind(function(ev) {
-				if (ev.keyCode == 13)
-					this.handleAdd(nameInput);
-			}, this)
-		});
+		var create = [];
+
+		if (!sel.endpoint) {
+			create.push(E('div', { 'class': 'alert-message warning' }, [
+				_('This server has no public endpoint, so new clients cannot be created.'), ' ',
+				E('a', { 'href': pageUrl('admin/vpn/wgpeer/servers', { iface: sel.iface }) }, _('Configure it'))
+			]));
+		}
+		else {
+			var nameInput = E('input', {
+				'type': 'text',
+				'class': 'cbi-input-text',
+				'placeholder': _('client name, e.g. phone_marco'),
+				'maxlength': 32,
+				'keydown': L.bind(function(ev) {
+					if (ev.keyCode == 13)
+						this.handleAdd(nameInput);
+				}, this)
+			});
+
+			create.push(E('div', { 'class': 'cbi-value' }, [
+				E('label', { 'class': 'cbi-value-title' }, _('Name')),
+				E('div', { 'class': 'cbi-value-field' }, [
+					nameInput, ' ',
+					E('button', {
+						'class': 'cbi-button cbi-button-add',
+						'click': ui.createHandlerFn(this, 'handleAdd', nameInput)
+					}, _('Create')),
+					E('div', { 'class': 'cbi-value-description' }, _('Letters, digits and _ only. The first free address of the VPN subnet is assigned automatically. Names are unique across all servers.'))
+				])
+			]));
+		}
 
 		return E([], [
-			E('h2', {}, _('WireGuard Road Warrior – Clients')),
+			E('h2', {}, _('WireGuard – Clients')),
+			E('div', { 'class': 'cbi-section' }, [ this.renderSelector(servers, sel) ]),
 			E('p', { 'class': 'cbi-section-descr' },
-				_('Interface %s, endpoint %s, %s.').format(st.iface, st.endpoint || '?',
-					st.keep_configs ? _('client configurations are kept on the router') : _('client configurations are shown only once'))),
-			E('div', { 'class': 'cbi-section' }, [
-				E('h3', {}, _('New client')),
-				E('div', { 'class': 'cbi-value' }, [
-					E('label', { 'class': 'cbi-value-title' }, _('Name')),
-					E('div', { 'class': 'cbi-value-field' }, [
-						nameInput, ' ',
-						E('button', {
-							'class': 'cbi-button cbi-button-add',
-							'click': ui.createHandlerFn(this, 'handleAdd', nameInput)
-						}, _('Create')),
-						E('div', { 'class': 'cbi-value-description' }, _('Letters, digits and _ only. The first free address of the VPN subnet is assigned automatically.'))
-					])
-				])
-			]),
+				sel.keep_configs
+					? _('Client configurations are kept on the router and can be shown again.')
+					: _('Client configurations are shown only once.')),
+			E('div', { 'class': 'cbi-section' }, [ E('h3', {}, _('New client')) ].concat(create)),
 			E('div', { 'class': 'cbi-section' }, [
 				E('h3', {}, _('Clients')),
 				this.table
@@ -252,7 +320,7 @@ return view.extend({
 		var self = this;
 
 		ui.showModal(_('Remove client'), [
-			E('p', _('Remove the client %s? It will no longer be able to connect.').format(name)),
+			E('p', _('Remove the client %s from %s? It will no longer be able to connect.').format(name, this.iface)),
 			E('div', { 'class': 'right' }, [
 				E('button', { 'class': 'cbi-button', 'click': ui.hideModal }, _('Cancel')),
 				' ',

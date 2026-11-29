@@ -244,8 +244,8 @@ msgstr "Verranno rimossi l'interfaccia %s, tutti i suoi client, le configurazion
 msgid "Removed %d clients and %d firewall sections."
 msgstr "Rimossi %d client e %d sezioni firewall."
 
-msgid "Left untouched because not created by this app: %s"
-msgstr "Lasciati intatti perché non creati da questa app: %s"
+msgid "Left untouched: %s"
+msgstr "Lasciati intatti: %s"
 
 msgid "Unable to remove: %s"
 msgstr "Impossibile rimuovere: %s"
@@ -255,3 +255,132 @@ msgstr "WireGuard Road Warrior"
 
 msgid "Grant access to the WireGuard road-warrior configurator"
 msgstr "Accesso al configuratore WireGuard road-warrior"
+
+msgid "WireGuard – Servers"
+msgstr "WireGuard – Server"
+
+msgid "Every WireGuard interface on this router is listed here. A server needs a public endpoint to create new clients."
+msgstr "Qui sono elencate tutte le interfacce WireGuard del router. Per creare nuovi client un server deve avere un endpoint pubblico."
+
+msgid "Servers"
+msgstr "Server"
+
+msgid "Port"
+msgstr "Porta"
+
+msgid "State"
+msgstr "Stato"
+
+msgid "Endpoint"
+msgstr "Endpoint"
+
+msgid "not set"
+msgstr "non impostato"
+
+msgid "(main)"
+msgstr "(principale)"
+
+msgid "zone %s"
+msgstr "zona %s"
+
+msgid "zone %s (not managed)"
+msgstr "zona %s (non gestita)"
+
+msgid "no zone"
+msgstr "nessuna zona"
+
+msgid "LAN ok"
+msgstr "LAN ok"
+
+msgid "LAN no"
+msgstr "LAN no"
+
+msgid "WAN ok"
+msgstr "WAN ok"
+
+msgid "WAN no"
+msgstr "WAN no"
+
+msgid "UDP ok"
+msgstr "UDP ok"
+
+msgid "UDP no"
+msgstr "UDP no"
+
+msgid "Configure"
+msgstr "Configura"
+
+msgid "New server"
+msgstr "Nuovo server"
+
+msgid "No WireGuard interface found."
+msgstr "Nessuna interfaccia WireGuard trovata."
+
+msgid "Create a server"
+msgstr "Crea un server"
+
+msgid "Firewall status"
+msgstr "Stato del firewall"
+
+msgid "Zone"
+msgstr "Zona"
+
+msgid "New WireGuard server"
+msgstr "Nuovo server WireGuard"
+
+msgid "WireGuard server %s"
+msgstr "Server WireGuard %s"
+
+msgid "Creates the WireGuard interface, its keys, a firewall zone and the forwarding rules."
+msgstr "Crea l'interfaccia WireGuard, le chiavi, una zona firewall e i forwarding."
+
+msgid "This server was created by this app. Changes apply to the interface and its firewall sections."
+msgstr "Questo server è stato creato da questa app. Le modifiche si applicano all'interfaccia e alle sue sezioni firewall."
+
+msgid "This interface already exists and was not created by this app: only its settings and the firewall sections created by this app are changed."
+msgstr "Questa interfaccia esiste già e non è stata creata da questa app: vengono modificate solo le sue impostazioni e le sezioni firewall create da questa app."
+
+msgid "Remove server %s"
+msgstr "Rimuovi il server %s"
+
+msgid "This removes the clients created by this app, their stored configurations, the firewall sections created by this app and the settings of this server."
+msgstr "Vengono rimossi i client creati da questa app, le configurazioni salvate, le sezioni firewall create da questa app e le impostazioni di questo server."
+
+msgid "Also delete the WireGuard interface %s"
+msgstr "Elimina anche l'interfaccia WireGuard %s"
+
+msgid "The interface %s already exists, configure it from the server list."
+msgstr "L'interfaccia %s esiste già: configurala dall'elenco dei server."
+
+msgid "WireGuard – Clients"
+msgstr "WireGuard – Client"
+
+msgid "No WireGuard server found."
+msgstr "Nessun server WireGuard trovato."
+
+msgid "Port %d, subnet %s, endpoint %s."
+msgstr "Porta %d, subnet %s, endpoint %s."
+
+msgid "This server has no public endpoint, so new clients cannot be created."
+msgstr "Questo server non ha un endpoint pubblico, quindi non si possono creare nuovi client."
+
+msgid "Configure it"
+msgstr "Configuralo"
+
+msgid "Client configurations are kept on the router and can be shown again."
+msgstr "Le configurazioni dei client sono salvate sul router e possono essere mostrate di nuovo."
+
+msgid "Client configurations are shown only once."
+msgstr "Le configurazioni dei client vengono mostrate una sola volta."
+
+msgid "Letters, digits and _ only. The first free address of the VPN subnet is assigned automatically. Names are unique across all servers."
+msgstr "Solo lettere, cifre e _. Il primo indirizzo libero della subnet VPN viene assegnato automaticamente. I nomi sono unici tra tutti i server."
+
+msgid "Remove the client %s from %s? It will no longer be able to connect."
+msgstr "Rimuovere il client %s da %s? Non potrà più collegarsi."
+
+msgid "Host name or public IP address the clients connect to."
+msgstr "Nome host o indirizzo IP pubblico a cui si collegano i client."
+
+msgid "When enabled the client .conf files (including their private keys) are stored in /etc/wireguard/clients with mode 600 and can be shown again."
+msgstr "Se attivo, i file .conf dei client (comprese le chiavi private) vengono salvati in /etc/wireguard/clients con permessi 600 e possono essere mostrati di nuovo."

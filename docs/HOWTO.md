@@ -38,25 +38,25 @@ generating keys, creating a firewall zone and forwardings, opening the UDP port
 on the WAN, creating a peer with its own IP for every client, writing the
 client `.conf` by hand and turning it into a QR code.
 
-luci-app-wgpeer does all of this from two pages under **VPN → WireGuard Road Warrior**:
+luci-app-wgpeer does all of this from two pages under **VPN → WireGuard**:
 
 | Page | What it does |
 |---|---|
-| **Server** | One-time setup (interface, key, subnet, firewall, client defaults), status, changing port/endpoint/defaults, "Remove everything" |
-| **Clients** | Client list with IP, latest handshake and traffic (refreshed every 5 s); creating a client from just a name → ready-to-use QR code and `.conf` |
+| **Servers** | Every WireGuard interface on the router: status, endpoint, client defaults, firewall state; creating a new server, adopting an existing one, removing the app data |
+| **Clients** | Server selector; client list with IP, latest handshake and traffic (refreshed every 5 s); creating a client from just a name → ready-to-use QR code and `.conf` |
 
 Architecture:
 
 ```
-Browser (LuCI JS)                      Router
-┌───────────────────────┐   ubus/rpc   ┌─────────────────────────────────────┐
-│ view/wgpeer/server.js │ ───────────► │ rpcd + rpcd-mod-ucode                │
-│ view/wgpeer/clients.js│              │   /usr/share/rpcd/ucode/wgpeer.uc    │
-│   QR: luci-lib-uqr    │ ◄─────────── │   ubus object luci.wgpeer            │
-└───────────────────────┘     JSON     │     ├─ uci: network, firewall, wgpeer│
-                                       │     ├─ wg genkey/genpsk/pubkey/set   │
-                                       │     └─ network reload / fw reload    │
-                                       └─────────────────────────────────────┘
+Browser (LuCI JS)                       Router
+┌────────────────────────┐   ubus/rpc   ┌─────────────────────────────────────┐
+│ view/wgpeer/servers.js │ ───────────► │ rpcd + rpcd-mod-ucode                │
+│ view/wgpeer/clients.js │              │   /usr/share/rpcd/ucode/wgpeer.uc    │
+│   QR: luci-lib-uqr     │ ◄─────────── │   ubus object luci.wgpeer            │
+└────────────────────────┘     JSON     │     ├─ uci: network, firewall, wgpeer│
+                                        │     ├─ wg genkey/genpsk/pubkey/set   │
+                                        │     └─ network reload / fw reload    │
+                                        └─────────────────────────────────────┘
 ```
 
 The QR code is rendered **in the browser**: the client configuration travels
@@ -118,7 +118,7 @@ ssh $R 'rm -f /tmp/luci-indexcache.*; rm -rf /tmp/luci-modulecache/; /etc/init.d
 ssh $R 'ubus -v list luci.wgpeer'
 ```
 
-Then log back into LuCI: the app is under **VPN → WireGuard Road Warrior**.
+Then log back into LuCI: the app is under **VPN → WireGuard**.
 
 Differences from the apk:
 
@@ -236,11 +236,12 @@ make package/luci-app-wgpeer/{clean,compile} V=s
 
 ## 5. First server setup
 
-Open **VPN → WireGuard Road Warrior → Server**.
+Open **VPN → WireGuard → Servers** and press **New server** (when the router has
+no WireGuard interface yet, the same form is linked from the empty list).
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ Server                                                       │
+│ New WireGuard server                                         │
 │   Interface name   [wg0          ]                           │
 │   UDP port         [51820        ]                           │
 │   VPN subnet       [10.66.66.0/24]  router = 10.66.66.1      │
@@ -274,12 +275,15 @@ Press **Save & Apply**. The backend:
 
 1. generates the server private key on the router (`wg genkey`);
 2. creates `network.wg0` (`proto wireguard`, `listen_port`, `addresses 10.66.66.1/24`);
-3. creates the firewall sections `wg_zone`, `wg_to_lan`, `wg_to_wan`, `wg_allow`;
-4. stores the defaults in `/etc/config/wgpeer`;
+3. creates the firewall sections `wg_zone`, `wg_to_lan`, `wg_to_wan`, `wg_allow`
+   (the **first** server uses these legacy names; every other server gets
+   `wg_<iface>_zone`, `wg_<iface>_to_lan`, `wg_<iface>_to_wan`, `wg_<iface>_allow`);
+4. stores the settings in `/etc/config/wgpeer` (`srv_wg0`, plus the legacy `main`);
 5. runs `uci commit`, `ubus call network reload`, `/etc/init.d/firewall reload`.
 
-After the page reloads, the **Server status** box at the top shows the
-interface state, public key, number of clients and the state of every firewall section.
+After the page reloads, the **Servers** table shows the interface state, public
+key, number of clients, endpoint and firewall summary. The form below it edits
+the selected server.
 
 The page is **idempotent**: pressing Save & Apply again neither regenerates the
 key nor recreates the interface; only the port, endpoint, firewall checkboxes
@@ -293,8 +297,8 @@ and client defaults are updated. Interface name and subnet become read-only.
 ## 6. Adopting an existing WireGuard server
 
 If the router already has a WireGuard interface (created by hand, from LuCI or
-by a script such as `wg-peer.sh`), the Server page shows it as **configured**
-instead of offering to create one.
+by a script such as `wg-peer.sh`), the Servers page lists it like any other
+server, with its own **Configure** button.
 
 Pressing Save & Apply **adopts** the interface:
 
@@ -309,9 +313,10 @@ Pressing Save & Apply **adopts** the interface:
 | forwarding to LAN/WAN | a `forwarding` section with `src=<zone>` and `dest=lan`/`wan` |
 | open port | a `rule` with `src=wan`, `target=ACCEPT`, UDP protocol and `dest_port` equal to the port |
 
-The fixed-name sections (`wg_zone`, …) are created **only for what is missing**.
-In the status box, sections not created by the app are shown as
-*present (not managed by this app)*.
+The fixed-name sections are created **only for what is missing**: the first
+server keeps the legacy names (`wg_zone`, …), every other server gets its own
+`wg_<iface>_*` set. In the status box, sections not created by the app are
+shown as *present (not managed by this app)*.
 
 Special cases:
 
@@ -325,10 +330,12 @@ Special cases:
 
 ## 7. Managing clients
 
-Open **VPN → WireGuard Road Warrior → Clients**.
+Open **VPN → WireGuard → Clients** and pick the server from the **Server**
+selector at the top.
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
+│ Server  [wg0 — 10.66.66.0/24 (2) ▾]                          │
 │ New client   Name [phone_alice      ] [ Create ]             │
 │                                                              │
 │ Name         IP           Latest handshake  Received / Sent  │
@@ -338,17 +345,23 @@ Open **VPN → WireGuard Road Warrior → Clients**.
 └──────────────────────────────────────────────────────────────┘
 ```
 
+The list, the handshakes and the traffic are read from the selected interface;
+the page refreshes every 5 seconds. If the server has no public endpoint, new
+clients cannot be created (the app shows a warning and a link to its settings);
+existing peers are still listed and removable.
+
 ### 7.1 Creating a client
 
 1. Type a name: letters, digits and `_` only, max 32 characters
    (e.g. `phone_alice`, `laptop_office`). No spaces, dashes or dots: the
-   name becomes the UCI section `network.wgpeer_<name>`.
+   name becomes the UCI section `network.wgpeer_<name>`. Names are unique
+   across all servers, so the same name cannot be used on two interfaces.
 2. Press **Create** (or Enter).
 
 The backend:
 
-- picks the **first free IP** in the subnet (skipping the router and the IPs of
-  every existing peer, manual ones included);
+- picks the **first free IP** in the subnet of the selected server (skipping the
+  router and the IPs of every existing peer, manual ones included);
 - generates private key, public key and preshared key;
 - writes **only** `description`, `public_key`, `preshared_key`, `allowed_ips` to UCI;
 - applies the peer to the running interface with `wg set` (no restart: the
@@ -500,7 +513,36 @@ config rule 'wg_allow'
 ```
 
 The zone is named `wg`; if a zone named `wg` already exists and does not
-contain the interface, the interface name is used instead.
+contain the interface, the interface name is used instead. These names belong to
+the **first** server (the interface in `wgpeer.main.iface`). Every other server
+gets its own set:
+
+```
+config zone 'wg_wg1_zone'
+	option name 'wg_wg1'
+	list network 'wg1'
+	option input 'ACCEPT'
+	option output 'ACCEPT'
+	option forward 'REJECT'
+
+config forwarding 'wg_wg1_to_lan'
+	option src 'wg_wg1'
+	option dest 'lan'
+
+config forwarding 'wg_wg1_to_wan'
+	option src 'wg_wg1'
+	option dest 'wan'
+
+config rule 'wg_wg1_allow'
+	option name 'Allow-WireGuard'
+	option src 'wan'
+	option proto 'udp'
+	option dest_port '51822'
+	option target 'ACCEPT'
+```
+
+If the interface is already in a zone, that zone is reused and nothing is
+created; the same happens for existing forwardings and WAN rules.
 
 ### `/etc/config/wgpeer`
 
@@ -512,7 +554,22 @@ config wgpeer 'main'
 	list dns '192.168.1.1'
 	option keepalive '25'
 	option keep_configs '0'
+
+config server 'srv_wg0'
+	option endpoint 'home.example.org'
+	option tunnel 'full'
+	list dns '192.168.1.1'
+	option keepalive '25'
+	option keep_configs '0'
+	option fwd_lan '1'
+	option fwd_wan '1'
+	option created '1'
 ```
+
+`main` is the legacy section of the first server (kept in sync for compatibility);
+`srv_<iface>` holds the settings of each server, `created` tells whether the
+interface was created by the app. Installations coming from a previous version
+have no `srv_` section: `main` is used as fallback until the server is saved once.
 
 ### `/etc/wireguard/clients/` (only with *Keep client configurations*)
 
@@ -574,14 +631,20 @@ ubus -v list luci.wgpeer
 |---|---|---|
 | `defaults` | — | suggested setup values |
 | `status` | `iface?` | server state, firewall, settings |
+| `list_servers` | — | every WireGuard interface with port, subnet, peers, endpoint, settings and firewall state |
 | `setup` | `iface, port, subnet, endpoint, fwd_lan, fwd_wan, tunnel, dns, keepalive, keep_configs` | `{ result: "created"\|"updated", iface, public_key, warnings[] }` |
-| `teardown` | `iface, confirm: true` | `{ removed{iface,peers,firewall[],configs}, kept[] }` |
-| `list_peers` | `iface` | `{ now, peers[…] }` |
+| `set_server` | `iface, port, endpoint, fwd_lan, fwd_wan, tunnel, dns, keepalive, keep_configs` | `{ iface, public_key, warnings[] }` |
+| `teardown` | `iface, confirm: true, delete_iface?` | `{ removed{iface,peers,firewall[],configs,settings}, kept[] }` |
+| `list_peers` | `iface` | `{ now, iface, server{…}, peers[…] }` |
 | `add_peer` | `iface, name` | `{ name, section, ip, conf, saved }` |
 | `remove_peer` | `iface, name` | `{ removed, conf_deleted }` |
 | `get_config` | `iface, name` | `{ conf }` |
 
-Errors: `{ "error": "EINVAL|EEXIST|ENOENT|EBUSY|ENOSPC|EIO", "message": "…" }`.
+Errors: `{ "error": "EINVAL|EEXIST|ENOENT|ENOSPC|EIO", "message": "…" }`.
+
+`teardown` removes the interface only with `delete_iface: true`; without it the
+app data (its peers, settings and firewall sections) is removed and the
+interface, with the peers created by hand, is kept.
 
 Examples:
 
@@ -592,6 +655,16 @@ ubus call luci.wgpeer setup '{
   "endpoint": "home.example.org", "fwd_lan": true, "fwd_wan": true,
   "tunnel": "full", "dns": ["192.168.1.1"], "keepalive": 25,
   "keep_configs": false
+}'
+
+# every WireGuard interface with its state
+ubus call luci.wgpeer list_servers
+
+# change the settings of an existing server
+ubus call luci.wgpeer set_server '{
+  "iface": "wg0", "port": 51820, "endpoint": "home.example.org",
+  "fwd_lan": true, "fwd_wan": true, "tunnel": "full",
+  "dns": ["192.168.1.1"], "keepalive": 25, "keep_configs": false
 }'
 
 # new client, saving the .conf to a local file
@@ -659,7 +732,7 @@ The client sends the handshake but gets no reply. Check in this order:
    are behind another NAT or CGNAT.
 
 6. **Right keys?** The `PublicKey` in the client `.conf` must match the public
-   key shown in *Server status*. After "Remove everything" and a new setup the
+   key shown in the server's public key. After removing the server and a new setup the
    server key changes: old `.conf` files stop working.
 
 ### 13.2 Handshake works but no browsing / LAN not reachable
@@ -689,10 +762,14 @@ ucode -c -o /dev/null /usr/share/rpcd/ucode/wgpeer.uc && echo OK
 logread -e rpcd
 ```
 
-### 13.4 "The server is already configured on …" (EBUSY)
+### 13.4 "The VPN subnet overlaps …" (EEXIST)
 
-The app manages one server per router. To create one with a different name,
-first remove the existing one with "Remove everything".
+The /24 chosen for the new server overlaps the LAN or another WireGuard
+interface of the router. Pick a free network: the form suggests one.
+
+The UI also refuses an interface name that already exists ("The interface %s
+already exists, configure it from the server list"): use **Configure** on the
+existing row instead of **New server**.
 
 ### 13.5 "No free address left in the VPN subnet" (ENOSPC)
 
@@ -756,13 +833,18 @@ default `tests/.qemu`). With `/dev/kvm` available the VM uses acceleration.
 
 ## 15. Removing everything or uninstalling
 
-### Remove everything (Server page)
+### Remove (Servers page)
 
-After confirmation it removes:
+The **Remove** button on a server asks for confirmation and removes:
 
-- the interface and **all** its peers (manual ones included);
-- the stored `.conf` files of managed clients;
-- the firewall sections `wg_zone`, `wg_to_lan`, `wg_to_wan`, `wg_allow`.
+- the clients created by the app and their stored `.conf` files;
+- the settings of that server (`wgpeer.srv_<iface>`);
+- the firewall sections of that server created by the app
+  (`wg_zone`… for the first server, `wg_<iface>_*` for the others).
+
+The checkbox **Also delete the WireGuard interface** (pre-checked for the first
+server and for interfaces created by the app) controls whether the interface is
+removed too. When the interface is kept, the peers created by hand stay.
 
 Firewall sections **not created by the app** (e.g. a hand-made `wg` zone) are
 left untouched and reported in a warning.
@@ -777,7 +859,7 @@ apk del luci-i18n-wgpeer-it luci-app-wgpeer
 
 Uninstalling does **not** remove the WireGuard interface or the firewall rules:
 the server keeps working and can still be managed from Network → Interfaces.
-For a full cleanup run "Remove everything" first, then:
+For a full cleanup run **Remove** first, then:
 
 ```sh
 rm -f /etc/config/wgpeer
@@ -793,8 +875,10 @@ Yes, see [§6](#6-adopting-an-existing-wireguard-server). The interface is adopt
 without changing its key, addresses or existing firewall sections.
 
 **Can I have more than one server?**
-No, one server per router. This is deliberate, to keep the firewall section
-names fixed.
+Yes. Every WireGuard interface is listed on the Servers page; each one has its
+own endpoint, client defaults and firewall sections (`wg_<iface>_*`), while the
+first server keeps the legacy `wg_zone` names. Client names are unique across
+all servers.
 
 **Can I change the subnet after setup?**
 Not from the app: it would require renumbering every client. Use "Remove
